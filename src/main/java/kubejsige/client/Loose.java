@@ -7,6 +7,7 @@ import com.google.gson.JsonPrimitive;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -89,15 +90,29 @@ final class Loose {
         JsonObject recipe = this.screen.recipe;
         List<String> keys = new ArrayList<>(recipe.keySet());
         keys.remove("type");
-        this.grid = Grid.fits(recipe) || this.grid && !recipe.has("pattern");
+        Boolean shaped = Grid.AVARITIA.get(this.type);
+        boolean list = shaped == Boolean.FALSE && (!recipe.has("ingredients") || recipe.get("ingredients").isJsonArray() && Grid.need(recipe) <= Grid.MOST);
+        this.grid = list || Grid.fits(recipe) || !recipe.has("pattern") && (this.grid || shaped == Boolean.TRUE);
+        Set<String> drawn = new HashSet<>();
         if (this.grid) {
-            List<Field> fields = new ArrayList<>(List.of(new Field("pattern", Kind.GRID)));
-            if (recipe.has("result") && recipe.get("result").isJsonObject() && Set.of("id", "count", "components").containsAll(recipe.getAsJsonObject("result").keySet())) {
+            List<Field> fields = new ArrayList<>(List.of(list ? new Field("ingredients", Kind.LIST) : new Field("pattern", Kind.GRID)));
+            if (shaped != null && this.samples.missing("", recipe).contains("result") || recipe.has("result") && recipe.get("result").isJsonObject() && Set.of("id", "count", "components").containsAll(recipe.getAsJsonObject("result").keySet())) {
                 fields.add(new Field("result", Kind.RESULT));
-                keys.remove("result");
             }
-            keys.removeAll(List.of("pattern", "key"));
-            y = this.screen.table(new Schema("", fields), y);
+            fields.forEach(f -> drawn.add(f.key()));
+            if (!list) {
+                drawn.add("key");
+            }
+            UiButton choice = null;
+            if (recipe.has("tier") && Grid.table(recipe) instanceof String now) {
+                drawn.add("tier");
+                choice = this.tables(now, tier -> {
+                    recipe.add("tier", tier);
+                    this.screen.changed("tier");
+                });
+            }
+            keys.removeAll(drawn);
+            y = this.screen.table(new Schema("", fields), choice, y);
         }
 
         List<String> used = keys.stream().filter(this::isSlots).toList();
@@ -133,7 +148,7 @@ final class Loose {
         }
 
         List<String> rest = keys.stream().filter(k -> !used.contains(k)).toList();
-        List<String> more = this.samples.missing("", recipe).stream().filter(k -> !k.equals("type") && !(this.grid && Set.of("pattern", "key").contains(k))).toList();
+        List<String> more = this.samples.missing("", recipe).stream().filter(k -> !k.equals("type") && !drawn.contains(k)).toList();
         if (!rest.isEmpty() || !more.isEmpty()) {
             int index = this.screen.drawings.size();
             Flow flow = new Flow(8, width - 8, y + 7);
@@ -208,6 +223,12 @@ final class Loose {
                 write.accept(new JsonPrimitive(on));
                 this.screen.layout();
             }), x, flow.y + NAME);
+        } else if (path.equals(".tier") && Grid.table(this.screen.recipe) instanceof String now) {
+            Component label = Component.translatable("kubejsige.table");
+            UiButton table = this.tables(now, write);
+            int x = flow.take(Math.max(this.nameWidth(label, remove, List.of()), table.getWidth()));
+            this.name(key, label, x, flow.y, remove, null, path, List.of());
+            this.screen.place(table, x, flow.y + NAME);
         } else if (value.isNumber()) {
             BigDecimal number = value.getAsBigDecimal();
             boolean decimal = value.getAsString().matches(".*[.eE].*");
@@ -246,6 +267,23 @@ final class Loose {
         }
     }
 
+    /** The choice of the table of Avaritia that makes the recipe. */
+    private UiButton tables(String now, Consumer<JsonElement> write) {
+        UiButton table = new Dropdown(this.screen, Component.literal(tableName(now)), true, () -> Grid.TABLES.stream().map(id -> this.word(id, tableName(id), id, now, chosen -> {
+            if (Grid.need(this.screen.recipe) > Grid.size(id)) {
+                this.screen.fail(Component.translatable("kubejsige.too_big"));
+            } else {
+                write.accept(new JsonPrimitive(Grid.TABLES.indexOf(id) + 1));
+            }
+        })).toList());
+        table.setWidth(Math.max(table.getWidth(), 170)); // the same for each of them
+        return table;
+    }
+
+    private static String tableName(String id) {
+        return Ui.stack(id).getHoverName().getString() + " " + Grid.size(id) + "×" + Grid.size(id);
+    }
+
     /** @param item what to show beside it, if there is such an item */
     private Choice word(String word, String name, String item, String now, Consumer<JsonElement> write) {
         ItemStack stack = ResourceLocation.tryParse(item) == null ? ItemStack.EMPTY
@@ -281,8 +319,13 @@ final class Loose {
                 int index = i;
                 JsonElement value = i < array.size() ? array.get(i) : null;
                 JsonElement like = value == null ? form : value;
-                this.screen.place(new Slot(Shape.of(key, like), name, value, like, value == null && this.screen.missing.contains(key), true, now -> this.put(key, array, index, now)),
-                    flow.left + i % columns * 22, y + i / columns * 22);
+                Slot slot = new Slot(Shape.of(key, like), name, value, like, value == null && this.screen.missing.contains(key), true, now -> this.put(key, array, index, now));
+                slot.sweep = which -> {
+                    array.asList().removeIf(which);
+                    this.screen.changed(key);
+                    this.screen.layout();
+                };
+                this.screen.place(slot, flow.left + i % columns * 22, y + i / columns * 22);
             }
             flow.y = y + (array.size() / columns + 1) * 22 + 2;
             return;

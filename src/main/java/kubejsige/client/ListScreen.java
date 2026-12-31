@@ -183,6 +183,8 @@ final class ListScreen extends EditorScreen {
     private void create(String type) {
         if (Schema.TYPES.containsKey(type)) {
             this.minecraft.setScreen(new EditScreen(null, Schema.fresh(type)));
+        } else if (Grid.AVARITIA.containsKey(type)) {
+            this.minecraft.setScreen(new EditScreen(null, Grid.fresh(type)));
         } else {
             EditorClient.edit(this.recipes.get(type).getFirst().id(), true);
         }

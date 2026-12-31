@@ -9,11 +9,13 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import net.minecraft.client.gui.GuiGraphics;
@@ -58,6 +60,10 @@ final class EditScreen extends EditorScreen {
     /** The name was typed, and is not only proposed. */
     private boolean named;
     private boolean raw;
+    /** What lies on the table, each thing where it was put: the pattern of the recipe leaves out empty edges. */
+    @Nullable private JsonElement[] cells;
+    /** The pattern that {@link #cells} belong to. */
+    @Nullable private JsonElement pattern;
     /** The JSON as typed, null while the fields are shown. */
     @Nullable private String typed;
     private Component wrong = Component.empty();
@@ -501,7 +507,7 @@ final class EditScreen extends EditorScreen {
             this.word(Component.translatable("kubejsige.no_fields"), this.width() / 2, y + 16, this.width() - 16, Ui.MUTED, true);
             return;
         }
-        y = this.table(schema, y);
+        y = this.table(schema, null, y);
         for (Field field : schema.fields()) {
             if (field.kind() == Kind.ASPECTS || field.kind() == Kind.PRIMALS) {
                 y = this.aspects(field, y);
@@ -559,35 +565,83 @@ final class EditScreen extends EditorScreen {
 
     // ------------------------------------------------------------------ the table with the slots
 
-    int table(Schema schema, int y) {
+    /**
+     * How the slots of a table lie.
+     *
+     * @param zoom how many times bigger the things in them are
+     * @param head the room above the grid
+     */
+    private record Fit(float zoom, int slot, int step, int result, int x, int head) {}
+
+    /**
+     * The biggest slots that fit in the window with the whole table. One pixel of an item takes whole pixels of the screen.
+     *
+     * @param out the least width of what is made
+     * @param choice the width of the choice of the table, which stands in the corner: beside the grid, or above it
+     */
+    private Fit fit(int size, int out, int choice, int y) {
+        int gui = (int) this.minecraft.getWindow().getGuiScale();
+        for (int pixels = 3 * gui; ; pixels--) {
+            int slot = 2 * Mth.positiveCeilDiv(9 * pixels, gui);
+            int result = 2 * Mth.positiveCeilDiv(14 * pixels, gui);
+            int grid = size * (slot + 1) - 1;
+            int all = grid + 52 + Math.max(out, result);
+            int x = Math.max(6, (this.width() - all) / 2);
+            int corner = this.width() - 14 - choice;
+            int left = Math.min(x, corner - grid);
+            boolean beside = choice == 0 || left >= 6 && (grid - result >= 62 || left + all <= corner); // what is made lies under it
+            int head = beside ? 0 : 24;
+            if (pixels == gui || all + 12 <= this.width() && y + head + grid + 20 <= this.scroll.h) {
+                return new Fit((float) pixels / gui, slot, slot + 1, result, choice != 0 && beside ? left : x, head);
+            }
+        }
+    }
+
+    /** @param choice of the table that makes the recipe, where there are more */
+    int table(Schema schema, @Nullable UiButton choice, int y) {
         List<Field> single = schema.fields().stream().filter(f -> f.kind() == Kind.INGREDIENT).toList();
         boolean ring = schema.has("components");
         boolean grid = schema.has("pattern") || schema.has("ingredients");
         int around = this.array("components").size() + 1; // one more to add to
         int radius = Math.max(36, Mth.ceil(around * 23 / Mth.TWO_PI));
-        int inWidth = ring ? 2 * radius + 20 : grid ? 64 : single.size() * 50;
-        int inHeight = ring ? inWidth : grid ? 64 : 34;
+        int size = grid ? Grid.size(this.recipe) : 0;
+        String table = Grid.table(this.recipe);
         int outWidth = schema.has("result") ? 60 : 96;
+        if (choice != null && y + 24 + 19 * size + 20 > this.scroll.h) { // too low a window for the choice above the grid
+            choice.setWidth(Math.min(choice.getWidth(), this.width() - 19 * size - 20));
+        }
+        Fit fit = size > 3 || grid && table != null ? this.fit(size, outWidth, choice == null ? 0 : choice.getWidth(), y) : new Fit(1.0F, 20, 22, 28, -1, 0);
+        outWidth = Math.max(outWidth, fit.result);
+        int wide = (size - 1) * fit.step + fit.slot;
+        int inWidth = ring ? 2 * radius + 20 : grid ? wide : single.size() * 50;
+        int inHeight = ring ? inWidth : grid ? wide : 34;
         boolean preview = this.build() != null;
         int side = preview && this.width() >= 380 ? 170 : 0; // beside the table, or else below it
-        int height = Math.max(Math.max(inHeight, 50) + 20, side == 0 ? 0 : 130);
-        int x = Math.max(6, (this.width() - side - inWidth - 52 - outWidth) / 2);
-        int middle = y + height / 2;
+        int height = fit.head + Math.max(Math.max(inHeight, 50) + 20, side == 0 ? 0 : 130);
+        int x = fit.x >= 0 ? fit.x : Math.max(6, (this.width() - side - inWidth - 52 - outWidth) / 2);
+        int middle = y + (fit.head + height) / 2;
         this.card(this.drawings.size(), y, height, false);
+        if (choice != null) {
+            this.place(choice, this.width() - 6 - choice.getWidth(), y + 6);
+        }
 
         if (ring) {
             this.ring(x + inWidth / 2, middle, radius, around);
         } else if (schema.has("pattern")) {
-            JsonElement[] cells = Grid.read(this.recipe);
-            this.cells(x, middle - 32, 9, "pattern", i -> cells[i], (i, value) -> {
-                cells[i] = value;
-                Grid.write(this.recipe, cells);
-                this.changed("pattern");
-                this.changed("key");
-                this.layout();
+            if (this.cells == null || this.cells.length != size * size || this.pattern != this.recipe.get("pattern")) {
+                this.cells = Grid.read(this.recipe, size);
+                this.pattern = this.recipe.get("pattern");
+            }
+            this.cells(x, middle - wide / 2, size, fit, "pattern", i -> this.cells[i], (i, value) -> {
+                this.cells[i] = value;
+                this.writeCells(size);
+            }, which -> {
+                Arrays.setAll(this.cells, i -> this.cells[i] != null && which.test(this.cells[i]) ? null : this.cells[i]);
+                this.writeCells(size);
             });
         } else if (grid) {
-            this.cells(x, middle - 32, 9, "ingredients", i -> i < this.array("ingredients").size() ? this.array("ingredients").get(i) : null, (i, value) -> this.putIn("ingredients", i, value));
+            this.cells(x, middle - wide / 2, size, fit, "ingredients", i -> i < this.array("ingredients").size() ? this.array("ingredients").get(i) : null,
+                    (i, value) -> this.putIn("ingredients", i, value), which -> this.sweep("ingredients", which));
         } else {
             for (int i = 0; i < single.size(); i++) {
                 String key = single.get(i).key();
@@ -598,7 +652,7 @@ final class EditScreen extends EditorScreen {
         }
 
         int arrow = x + inWidth + 26;
-        ItemStack station = Schema.icon(this.type());
+        ItemStack station = table != null ? Ui.stack(table) : Schema.icon(this.type());
         boolean loose = schema.has("ingredients");
         this.drawings.add((g, left, top, mouseX, mouseY) -> {
             g.renderItem(station, left + arrow - 8, top + middle - 23);
@@ -610,7 +664,7 @@ final class EditScreen extends EditorScreen {
                 }
             }
         });
-        this.out(schema, x + inWidth + 52 + outWidth / 2, middle);
+        this.out(schema, fit, x + inWidth + 52 + outWidth / 2, middle);
         if (side > 0) {
             this.preview(this.width() - side, y + 6, side - 6, height - 12);
         } else if (preview) {
@@ -629,10 +683,22 @@ final class EditScreen extends EditorScreen {
         void set(int index, @Nullable JsonElement value);
     }
 
-    private void cells(int x, int y, int count, String key, Cell get, SetCell set) {
-        for (int i = 0; i < count; i++) {
+    private void writeCells(int size) {
+        Grid.write(this.recipe, this.cells, size);
+        this.pattern = this.recipe.get("pattern");
+        this.changed("pattern");
+        this.changed("key");
+        this.layout();
+    }
+
+    /** @param size the side of the table */
+    private void cells(int x, int y, int size, Fit fit, String key, Cell get, SetCell set, Consumer<Predicate<JsonElement>> sweep) {
+        for (int i = 0; i < size * size; i++) {
             int cell = i;
-            this.place(this.slot(Kind.INGREDIENT, key.equals("pattern") ? i : -1, key, get.get(i), value -> set.set(cell, value)), x + i % 3 * 22, y + i / 3 * 22);
+            Slot slot = this.slot(Kind.INGREDIENT, key.equals("pattern") ? i : -1, key, get.get(i), value -> set.set(cell, value));
+            slot.zoom(fit.zoom, fit.slot);
+            slot.sweep = sweep;
+            this.place(slot, x + i % size * fit.step, y + i / size * fit.step);
         }
     }
 
@@ -655,6 +721,13 @@ final class EditScreen extends EditorScreen {
         this.put(key, array.isEmpty() ? null : array);
     }
 
+    /** Takes away those of a list. */
+    private void sweep(String key, Predicate<JsonElement> which) {
+        JsonArray array = this.array(key);
+        array.asList().removeIf(which);
+        this.put(key, array.isEmpty() ? null : array);
+    }
+
     /** The altar from above: the central item among the pedestals. */
     private void ring(int x, int y, int radius, int around) {
         this.drawings.add((g, left, top, mouseX, mouseY) -> Ui.circle(g, left + x, top + y, radius, Ui.tone(0xFF4A3F6A)));
@@ -664,18 +737,22 @@ final class EditScreen extends EditorScreen {
         for (int i = 0; i < around; i++) {
             float angle = i * Mth.TWO_PI / around - Mth.HALF_PI;
             int index = i;
-            this.place(this.slot(Kind.INGREDIENT, -1, "components", i < array.size() ? array.get(i) : null, value -> this.putIn("components", index, value)),
-                    x + Math.round(radius * Mth.cos(angle)) - 10, y + Math.round(radius * Mth.sin(angle)) - 10);
+            Slot slot = this.slot(Kind.INGREDIENT, -1, "components", i < array.size() ? array.get(i) : null, value -> this.putIn("components", index, value));
+            slot.sweep = which -> this.sweep("components", which);
+            this.place(slot, x + Math.round(radius * Mth.cos(angle)) - 10, y + Math.round(radius * Mth.sin(angle)) - 10);
         }
     }
 
     /** What comes out of it. */
-    private void out(Schema schema, int x, int y) {
+    private void out(Schema schema, Fit fit, int x, int y) {
         Field result = schema.fields().stream().filter(f -> f.key().equals("result")).findFirst().orElse(null);
         if (result != null) {
             JsonElement value = this.recipe.get("result");
             boolean counted = result.kind() == Kind.RESULT;
-            this.place(this.slot(result.kind(), -1, "result", value, changed -> this.put("result", changed)), x - 14, y - (counted ? 25 : 14));
+            Slot slot = this.slot(result.kind(), -1, "result", value, changed -> this.put("result", changed));
+            slot.zoom(fit.zoom, fit.result);
+            int top = y - fit.result / 2 - (counted ? 11 : 0);
+            this.place(slot, x - fit.result / 2, top);
             if (counted) {
                 String count = value != null && value.isJsonObject() && value.getAsJsonObject().has("count") ? value.getAsJsonObject().get("count").getAsString() : "1";
                 NumberField field = new NumberField(56, Component.translatable("kubejsige.count"), null, count, false, 1, 2, number -> {
@@ -684,7 +761,7 @@ final class EditScreen extends EditorScreen {
                     }
                 });
                 field.setTooltip(Tooltip.create(Component.translatable("kubejsige.count")));
-                this.place(field, x - 28, y + 7);
+                this.place(field, x - 28, top + fit.result + 4);
             }
         } else if (schema.has("enchantment")) {
             List<Thaum.Known> all = Thaum.enchantments();
@@ -709,6 +786,18 @@ final class EditScreen extends EditorScreen {
                 g.pose().popPose();
             });
             this.word(Component.translatable(schema.has("charge") ? "kubejsige.out_runic" : "kubejsige.out_upgrade"), x, y + 11, 96, Ui.MUTED, true);
+        } else { // a recipe that does not say what it makes, as its type always makes the same
+            ItemStack made = Ui.stack(this.type());
+            if (!made.isEmpty()) {
+                this.drawings.add((g, left, top, mouseX, mouseY) -> {
+                    Ui.box(g, left + x - fit.result / 2, top + y - fit.result / 2, fit.result, fit.result, 5, Ui.FIELD, Ui.tone(0xFF473D62));
+                    g.pose().pushPose();
+                    g.pose().translate(left + x - 8 * fit.zoom, top + y - 8 * fit.zoom, 0.0F);
+                    g.pose().scale(fit.zoom, fit.zoom, 1.0F);
+                    g.renderItem(made, 0, 0);
+                    g.pose().popPose();
+                });
+            }
         }
     }
 

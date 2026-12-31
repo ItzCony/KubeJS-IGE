@@ -29,12 +29,16 @@ Find a recipe, drag an ingredient over the slots, pick another one, save, apply.
 
 ## Every mod, not only crafting tables
 
-Crafting, furnaces, stonecutter, smithing and Thaumcraft have layouts of their own. Recipes of all other mods are laid out
+Crafting, furnaces, stonecutter, smithing, Thaumcraft and the tables of Avaritia have layouts of their own. Recipes of all other mods are laid out
 by what is in them: items, tags and fluids get slots, the rest gets fields. What does not fit can be edited as JSON.
 
 | Ender IO: alloy smelting | Thaumcraft: arcane workbench |
 |:---:|:---:|
 | ![Alloy smelting with inputs, counts, energy and experience](docs/images/alloy.png) | ![An arcane recipe with crystals and research](docs/images/arcane.png) |
+
+The tables of Avaritia show their whole grid, from 3×3 up to the 9×9 of the Extreme Crafting Table:
+
+![The recipe of the infinity chestplate on the Extreme Crafting Table](docs/images/extreme.png)
 
 ## See what has to be built
 
@@ -86,6 +90,8 @@ Pick a preset, mix a color by red, green and blue, or use a picture of your own.
 | **Save** | `Ctrl` + `S` |
 | **Back** | `Esc` or the side button of the mouse |
 | **Clear a slot or the search** | right click |
+| **Clear all slots** | `Shift` + right click |
+| **Clear the slots with the same item** | `Shift` + `Ctrl` + right click |
 
 Everything else is in the [guide](docs/GUIDE.md). The editor speaks English and Czech.
 

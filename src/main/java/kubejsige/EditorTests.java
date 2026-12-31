@@ -1,6 +1,9 @@
 package kubejsige;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +16,7 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import kubejsige.Script.Change;
+import kubejsige.client.Grid;
 
 @GameTestHolder(KubeJsIge.MODID)
 @PrefixGameTestTemplate(false)
@@ -111,4 +115,22 @@ public final class EditorTests {
     }
 
     private EditorTests() {}
+
+    /** A table full of different things keeps each in its place, and a small pattern lies in the middle of a big table. */
+    @GameTest(template = "empty")
+    public static void gridKeepsPlaces(GameTestHelper helper) {
+        JsonElement[] cells = new JsonElement[Grid.MOST * Grid.MOST];
+        for (int i = 0; i < cells.length; i++) {
+            cells[i] = new JsonPrimitive("item " + i);
+        }
+        JsonObject recipe = new JsonObject();
+        Grid.write(recipe, cells, Grid.MOST);
+        helper.assertTrue(Grid.fits(recipe) && recipe.getAsJsonObject("key").size() == cells.length, "every thing has a letter");
+        helper.assertTrue(Arrays.equals(Grid.read(recipe, Grid.MOST), cells), "the full table reads as it was written");
+        JsonElement[] corner = new JsonElement[cells.length];
+        corner[cells.length - 1] = cells[0];
+        Grid.write(recipe, corner, Grid.MOST);
+        helper.assertTrue(recipe.getAsJsonArray("pattern").size() == 1 && cells[0].equals(Grid.read(recipe, Grid.MOST)[cells.length / 2]), "the empty edges are left out");
+        helper.succeed();
+    }
 }

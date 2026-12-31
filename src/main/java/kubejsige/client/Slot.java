@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
@@ -14,6 +15,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.navigation.CommonInputs;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
@@ -40,6 +42,9 @@ final class Slot extends AbstractWidget {
     private final boolean clears;
     private final Consumer<JsonElement> set;
     private final Ui.Fade hover = new Ui.Fade();
+    private float zoom = 1.0F;
+    /** Empties the slots around as well, those with what it is asked for in them; null where the slot stands alone. */
+    @Nullable Consumer<Predicate<JsonElement>> sweep;
 
     /** @param set gets null when the slot is cleared */
     Slot(Kind kind, int cell, Component label, @Nullable JsonElement value, boolean missing, Consumer<JsonElement> set) {
@@ -63,6 +68,12 @@ final class Slot extends AbstractWidget {
         this.names = value == null ? List.of() : form != null ? List.of(Shape.text(value)) : Json.names(value);
         this.missing = missing;
         this.set = set;
+    }
+
+    /** @param side of the slot, {@code zoom} times bigger is only what lies in it */
+    void zoom(float zoom, int side) {
+        this.zoom = zoom;
+        this.setSize(side, side);
     }
 
     private boolean isResult() {
@@ -120,11 +131,17 @@ final class Slot extends AbstractWidget {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 1 || this.value == null || !this.clears || !this.clicked(mouseX, mouseY)) {
+        boolean more = this.sweep != null && Screen.hasShiftDown();
+        boolean all = more && !Screen.hasControlDown();
+        if (button != 1 || !all && (this.value == null || !this.clears) || !this.clicked(mouseX, mouseY)) {
             return false;
         }
         this.playDownSound(Minecraft.getInstance().getSoundManager());
-        this.set.accept(null);
+        if (more) {
+            this.sweep.accept(all ? any -> true : this.value::equals);
+        } else {
+            this.set.accept(null);
+        }
         return true;
     }
 
@@ -140,28 +157,30 @@ final class Slot extends AbstractWidget {
     @Override
     protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
         float hot = this.hover.to(this.isHoveredOrFocused());
-        int inset = (this.width - 16) / 2;
-        int x = this.getX() + inset;
-        int y = this.getY() + inset;
         int line = this.missing && this.value == null ? Ui.RED : this.isResult() && this.value != null ? Ui.mix(0xFF6B5A2E, Ui.GOLD, hot) : Ui.mix(Ui.tone(0xFF473D62), Ui.ACCENT, hot);
         Ui.box(g, this.getX(), this.getY(), this.width, this.height, 5, Ui.mix(Ui.FIELD, Ui.tone(0xFF2C2440), hot), line);
+        float inset = (this.width - 16 * this.zoom) / 2;
+        g.pose().pushPose();
+        g.pose().translate(this.getX() + inset, this.getY() + inset, 0.0F);
+        g.pose().scale(this.zoom, this.zoom, 1.0F);
         if (!this.fluids.isEmpty()) {
-            Ui.fluid(g, this.fluids.get((int) (Util.getMillis() / 1000L % this.fluids.size())), x, y);
+            Ui.fluid(g, this.fluids.get((int) (Util.getMillis() / 1000L % this.fluids.size())), 0, 0);
         } else if (!this.stacks.isEmpty()) {
             ItemStack stack = this.stacks.get((int) (Util.getMillis() / 1000L % this.stacks.size()));
-            g.renderItem(stack, x, y);
-            g.renderItemDecorations(Ui.font(), this.isResult() ? stack.copyWithCount(1) : stack, x, y); // the count stands below
+            g.renderItem(stack, 0, 0);
+            g.renderItemDecorations(Ui.font(), this.isResult() ? stack.copyWithCount(1) : stack, 0, 0); // the count stands below
             if (this.names.size() > 1 || !this.names.isEmpty() && this.names.getFirst().startsWith("#")) {
                 g.pose().pushPose();
                 g.pose().translate(0.0F, 0.0F, 200.0F);
-                g.drawString(Ui.font(), this.names.size() > 1 ? "+" : "#", x - 1, y - 1, Ui.GOLD, true);
+                g.drawString(Ui.font(), this.names.size() > 1 ? "+" : "#", -1, -1, Ui.GOLD, true);
                 g.pose().popPose();
             }
         } else if (this.value != null) { // an empty tag, or an item that is not in this game
-            Ui.centered(g, Component.literal("?"), x + 8, y + 4, 16, Ui.RED);
+            Ui.centered(g, Component.literal("?"), 8, 4, 16, Ui.RED);
         } else {
-            Ui.icon(g, Icon.PLUS, x + 4, y + 4, 8, Ui.mix(Ui.tone(0xFF4A4163), Ui.TEXT, hot));
+            Ui.icon(g, Icon.PLUS, 4, 4, 8, Ui.mix(Ui.tone(0xFF4A4163), Ui.TEXT, hot));
         }
+        g.pose().popPose();
         if (this.isHovered()) {
             this.tell();
         }
@@ -180,6 +199,10 @@ final class Slot extends AbstractWidget {
         lines.add(Component.translatable(this.value == null ? "kubejsige.slot_empty" : this.clears ? "kubejsige.slot" : "kubejsige.slot_fixed").withStyle(ChatFormatting.DARK_GRAY));
         if (this.cell >= 0 && this.value != null) {
             lines.add(Component.translatable("kubejsige.slot_drag").withStyle(ChatFormatting.DARK_GRAY));
+        }
+        if (this.sweep != null && this.value != null) {
+            lines.add(Component.translatable("kubejsige.slot_all").withStyle(ChatFormatting.DARK_GRAY));
+            lines.add(Component.translatable("kubejsige.slot_same").withStyle(ChatFormatting.DARK_GRAY));
         }
         Ui.tooltip(lines);
     }

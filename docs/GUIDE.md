@@ -27,7 +27,8 @@ For Minecraft 1.21.1 on NeoForge; needs KubeJS with Rhino. JEI is optional, and 
   *Hide in JEI when a recipe is disabled* is off by default, *Leave disabled items out of the overview* is on: disabled
   recipes are then only under *Changed*.
 - **Slots:** a click chooses an item, a tag or a fluid, Shift + click there adds one more possible ingredient where the
-  recipe allows it. Right click clears. Items and fluids can be dragged from JEI, and in a shaped recipe an ingredient can
+  recipe allows it. Right click clears, with Shift all slots of the grid, with Shift + Ctrl those with the same item; the
+  result stays. Items and fluids can be dragged from JEI, and in a shaped recipe an ingredient can
   be drawn over more slots.
 - **What to build:** recipes made by a structure show it in space: the infusion altar of Thaumcraft, fusion crafting of
   Draconic Evolution, the altar of Neo Vitae by its tier, the pyre and the grove of Roots, the smeltery of Tinkers and the
@@ -46,6 +47,11 @@ Crafting, furnaces, stonecutter, smithing and the types of Thaumcraft have a lay
 and research. All other types are laid out by what is in their JSON: items, tags and fluids get slots, the rest gets
 fields. The other recipes of the type tell which fields can be added, which may be removed and what can be written in
 them. A new recipe of such a type starts as a copy of another one. Whatever does not fit can be edited as JSON.
+
+The tables of Avaritia show their whole grid: 3×3 Sculk, 5×5 Nether, 7×7 End and 9×9 Extreme. The slots grow with
+the window. The corner of the table chooses which of them makes the recipe; a smaller one can be chosen once the recipe fits in it. A small pattern lies in the middle, as in
+JEI, and empty edges are left out of the script. A new recipe starts with an empty Extreme Crafting Table. Patterns
+bigger than 3×3 of other mods get the 9×9 grid too.
 
 Recipes that are only code, as the dyeing of armor, have nothing to edit, but they can be disabled.
 
