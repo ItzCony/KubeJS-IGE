@@ -40,6 +40,9 @@ The tables of Avaritia show their whole grid, from 3×3 up to the 9×9 of the Ex
 
 ![The recipe of the infinity chestplate on the Extreme Crafting Table](docs/images/extreme.png)
 
+One click in the corner turns a shaped recipe into a shapeless one and back. It works for the crafting table, the arcane
+workbench and the tables of Avaritia, and the items stay in their slots.
+
 ## See what has to be built
 
 Recipes made by a structure show it in 3D. It follows the changes of the recipe; drag turns it, a click enlarges it.

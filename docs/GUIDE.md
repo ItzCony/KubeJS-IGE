@@ -31,6 +31,8 @@ For Minecraft 1.21.1 on NeoForge; needs KubeJS with Rhino. JEI is optional, and 
   result stays. Items and fluids can be dragged from JEI, and in a shaped recipe an ingredient can
   be drawn over more slots.
   A recipe where the order does not matter has no places to save, so it opens with its items in a row.
+- **Shaped or shapeless:** the corner of the table switches a recipe of the crafting table, the arcane workbench or a table
+  of Avaritia from one to the other. The items stay in their slots.
 - **What to build:** recipes made by a structure show it in space: the infusion altar of Thaumcraft, fusion crafting of
   Draconic Evolution, the altar of Neo Vitae by its tier, the pyre and the grove of Roots, the smeltery of Tinkers and the
   void miner of Envirotech. It follows the changes of the recipe. Drag turns it, a click enlarges it, the wheel comes closer.

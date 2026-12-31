@@ -104,6 +104,8 @@
   "kubejsige.slot_all": "Shift + right click: clear all",
   "kubejsige.slot_same": "Shift + Ctrl + right click: clear the same ones",
   "kubejsige.loose": "The order does not matter",
+  "kubejsige.shaped": "Shaped",
+  "kubejsige.shapeless": "Shapeless",
   "kubejsige.table": "Table",
   "kubejsige.too_big": "The recipe is too big for that table. Clear its edges first.",
   "kubejsige.out_upgrade": "with the data added",

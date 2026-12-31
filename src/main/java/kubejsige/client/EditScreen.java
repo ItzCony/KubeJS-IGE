@@ -576,23 +576,26 @@ final class EditScreen extends EditorScreen {
     /**
      * The biggest slots that fit in the window with the whole table. One pixel of an item takes whole pixels of the screen.
      *
+     * @param grows false for the common table, whose slots stay as they are
      * @param out the least width of what is made
-     * @param choice the width of the choice of the table, which stands in the corner: beside the grid, or above it
+     * @param wide the width of the choices, which stand in the corner: beside the grid, or above it
+     * @param choices how many there are, one under another
      */
-    private Fit fit(int size, int out, int choice, int y) {
+    private Fit fit(int size, boolean grows, int out, int wide, int choices, int y) {
         int gui = (int) this.minecraft.getWindow().getGuiScale();
-        for (int pixels = 3 * gui; ; pixels--) {
-            int slot = 2 * Mth.positiveCeilDiv(9 * pixels, gui);
+        for (int pixels = grows ? 3 * gui : gui; ; pixels--) {
+            int slot = grows ? 2 * Mth.positiveCeilDiv(9 * pixels, gui) : 20;
+            int step = grows ? slot + 1 : 22;
             int result = 2 * Mth.positiveCeilDiv(14 * pixels, gui);
-            int grid = size * (slot + 1) - 1;
+            int grid = (size - 1) * step + slot;
             int all = grid + 52 + Math.max(out, result);
             int x = Math.max(6, (this.width() - all) / 2);
-            int corner = this.width() - 14 - choice;
-            int left = Math.min(x, corner - grid);
-            boolean beside = choice == 0 || left >= 6 && (grid - result >= 62 || left + all <= corner); // what is made lies under it
+            boolean under = grid - result >= 40 * choices + 22; // what is made has room under the choices
+            int left = choices == 0 ? x : Math.min(x, this.width() - 14 - wide - (under ? grid : all));
+            boolean beside = left >= 6;
             int head = beside ? 0 : 24;
             if (pixels == gui || all + 12 <= this.width() && y + head + grid + 20 <= this.scroll.h) {
-                return new Fit((float) pixels / gui, slot, slot + 1, result, choice != 0 && beside ? left : x, head);
+                return new Fit((float) pixels / gui, slot, step, result, beside ? left : x, head);
             }
         }
     }
@@ -607,10 +610,15 @@ final class EditScreen extends EditorScreen {
         int size = grid ? Grid.size(this.recipe) : 0;
         String table = Grid.table(this.recipe);
         int outWidth = schema.has("result") ? 60 : 96;
-        if (choice != null && y + 24 + 19 * size + 20 > this.scroll.h) { // too low a window for the choice above the grid
+        boolean low = y + 24 + 19 * size + 20 > this.scroll.h; // too low a window for the choices above the grid
+        AbstractWidget shapes = this.shapes(size, low);
+        if (choice != null && low) {
             choice.setWidth(Math.min(choice.getWidth(), this.width() - 19 * size - 20));
         }
-        Fit fit = size > 3 || grid && table != null ? this.fit(size, outWidth, choice == null ? 0 : choice.getWidth(), y) : new Fit(1.0F, 20, 22, 28, -1, 0);
+        int choices = (choice == null ? 0 : 1) + (shapes == null ? 0 : 1);
+        int corner = Math.max(choice == null ? 0 : choice.getWidth(), shapes == null ? 0 : shapes.getWidth());
+        boolean grows = size > 3 || grid && table != null;
+        Fit fit = grows || choices > 0 ? this.fit(size, grows, outWidth, corner, choices, y) : new Fit(1.0F, 20, 22, 28, -1, 0);
         outWidth = Math.max(outWidth, fit.result);
         int wide = (size - 1) * fit.step + fit.slot;
         int inWidth = ring ? 2 * radius + 20 : grid ? wide : single.size() * 50;
@@ -621,8 +629,18 @@ final class EditScreen extends EditorScreen {
         int x = fit.x >= 0 ? fit.x : Math.max(6, (this.width() - side - inWidth - 52 - outWidth) / 2);
         int middle = y + (fit.head + height) / 2;
         this.card(this.drawings.size(), y, height, false);
+        int right = this.width() - 6;
+        int line = y + 6;
         if (choice != null) {
-            this.place(choice, this.width() - 6 - choice.getWidth(), y + 6);
+            if (shapes != null && fit.head > 0) { // side by side above the grid
+                choice.setWidth(Math.min(choice.getWidth(), right - 10 - shapes.getWidth()));
+            }
+            this.place(choice, right - choice.getWidth(), line);
+            right -= fit.head > 0 ? choice.getWidth() + 4 : 0;
+            line += fit.head > 0 ? 0 : 20;
+        }
+        if (shapes != null) {
+            this.place(shapes, right - shapes.getWidth(), line);
         }
 
         if (ring) {
@@ -679,6 +697,24 @@ final class EditScreen extends EditorScreen {
 
     private interface SetCell {
         void set(int index, @Nullable JsonElement value);
+    }
+
+    /** The choice whether the places matter, for the tables with recipes of both kinds. */
+    @Nullable
+    private AbstractWidget shapes(int size, boolean low) {
+        boolean shaped = Grid.SHAPELESS.containsKey(this.type());
+        String other = shaped ? Grid.SHAPELESS.get(this.type()) : Grid.SHAPELESS.inverse().get(this.type());
+        if (other == null) {
+            return null;
+        }
+        List<Component> words = List.of(Component.translatable("kubejsige.shaped"), Component.translatable("kubejsige.shapeless"));
+        Runnable change = () -> { // the things stay where they are
+            this.recipe.addProperty("type", other);
+            List.of("pattern", "key", "ingredients").forEach(this.recipe::remove);
+            this.writeCells(shaped ? "ingredients" : "pattern", size);
+        };
+        return low ? new UiButton(Style.PLAIN, Icon.ARROW, words.get(shaped ? 1 : 0), true, change)
+                : new Segments(words, shaped ? 0 : 1, chosen -> change.run());
     }
 
     private void writeCells(String key, int size) {

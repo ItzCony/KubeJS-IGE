@@ -104,6 +104,8 @@
   "kubejsige.slot_all": "Shift + pravé tlačítko: vyprázdnit vše",
   "kubejsige.slot_same": "Shift + Ctrl + pravé tlačítko: vyprázdnit stejné",
   "kubejsige.loose": "Na pořadí nezáleží",
+  "kubejsige.shaped": "S tvarem",
+  "kubejsige.shapeless": "Bez tvaru",
   "kubejsige.table": "Stůl",
   "kubejsige.too_big": "Recept je na tenhle stůl moc velký. Nejdřív uvolni jeho okraje.",
   "kubejsige.out_upgrade": "s přidanými daty",

@@ -1,5 +1,6 @@
 package kubejsige.client;
 
+import com.google.common.collect.ImmutableBiMap;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -21,6 +22,9 @@ public final class Grid {
     /** The recipes made in them, and whether the places of the ingredients matter. */
     static final Map<String, Boolean> AVARITIA = Map.of("avaritia:shaped_table", true, "avaritia:no_consume_catalyst_shaped", true,
             "avaritia:shapeless_table", false, "avaritia:infinity_catalyst", false, "avaritia:eternal_singularity", false);
+    /** The shaped recipes, and those of the same table where the places do not matter. */
+    static final ImmutableBiMap<String, String> SHAPELESS = ImmutableBiMap.of("minecraft:crafting_shaped", "minecraft:crafting_shapeless",
+            "thaumcraft:arcane_shaped", "thaumcraft:arcane_shapeless", "avaritia:shaped_table", "avaritia:shapeless_table");
     /** What the key uses, enough for a table full of different things. */
     private static final String LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&()*+,-./:;<=>?@";
 
