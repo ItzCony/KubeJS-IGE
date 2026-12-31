@@ -131,6 +131,12 @@ public final class EditorTests {
         corner[cells.length - 1] = cells[0];
         Grid.write(recipe, corner, Grid.MOST);
         helper.assertTrue(recipe.getAsJsonArray("pattern").size() == 1 && cells[0].equals(Grid.read(recipe, Grid.MOST)[cells.length / 2]), "the empty edges are left out");
+        JsonObject loose = new JsonObject();
+        corner[3] = cells[1];
+        Grid.writeList(loose, corner);
+        JsonElement[] again = Grid.read(loose, 3);
+        helper.assertTrue(loose.getAsJsonArray("ingredients").size() == 2 && again.length == 9 && again[0].equals(cells[1]) && again[1].equals(cells[0]),
+                "a list has no gaps");
         helper.succeed();
     }
 }

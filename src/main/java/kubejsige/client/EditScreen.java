@@ -60,10 +60,10 @@ final class EditScreen extends EditorScreen {
     /** The name was typed, and is not only proposed. */
     private boolean named;
     private boolean raw;
-    /** What lies on the table, each thing where it was put: the pattern of the recipe leaves out empty edges. */
+    /** What lies on the table, each thing where it was put: a pattern leaves out empty edges, a list all that is empty. */
     @Nullable private JsonElement[] cells;
-    /** The pattern that {@link #cells} belong to. */
-    @Nullable private JsonElement pattern;
+    /** The pattern or the list that {@link #cells} belong to. */
+    @Nullable private JsonElement laid;
     /** The JSON as typed, null while the fields are shown. */
     @Nullable private String typed;
     private Component wrong = Component.empty();
@@ -627,21 +627,19 @@ final class EditScreen extends EditorScreen {
 
         if (ring) {
             this.ring(x + inWidth / 2, middle, radius, around);
-        } else if (schema.has("pattern")) {
-            if (this.cells == null || this.cells.length != size * size || this.pattern != this.recipe.get("pattern")) {
+        } else if (grid) {
+            String key = schema.has("pattern") ? "pattern" : "ingredients";
+            if (this.cells == null || this.cells.length != size * size || this.laid != this.recipe.get(key)) {
                 this.cells = Grid.read(this.recipe, size);
-                this.pattern = this.recipe.get("pattern");
+                this.laid = this.recipe.get(key);
             }
-            this.cells(x, middle - wide / 2, size, fit, "pattern", i -> this.cells[i], (i, value) -> {
+            this.cells(x, middle - wide / 2, size, fit, key, i -> this.cells[i], (i, value) -> {
                 this.cells[i] = value;
-                this.writeCells(size);
+                this.writeCells(key, size);
             }, which -> {
                 Arrays.setAll(this.cells, i -> this.cells[i] != null && which.test(this.cells[i]) ? null : this.cells[i]);
-                this.writeCells(size);
+                this.writeCells(key, size);
             });
-        } else if (grid) {
-            this.cells(x, middle - wide / 2, size, fit, "ingredients", i -> i < this.array("ingredients").size() ? this.array("ingredients").get(i) : null,
-                    (i, value) -> this.putIn("ingredients", i, value), which -> this.sweep("ingredients", which));
         } else {
             for (int i = 0; i < single.size(); i++) {
                 String key = single.get(i).key();
@@ -683,11 +681,15 @@ final class EditScreen extends EditorScreen {
         void set(int index, @Nullable JsonElement value);
     }
 
-    private void writeCells(int size) {
-        Grid.write(this.recipe, this.cells, size);
-        this.pattern = this.recipe.get("pattern");
-        this.changed("pattern");
-        this.changed("key");
+    private void writeCells(String key, int size) {
+        if (key.equals("pattern")) {
+            Grid.write(this.recipe, this.cells, size);
+            this.changed("key");
+        } else {
+            Grid.writeList(this.recipe, this.cells);
+        }
+        this.laid = this.recipe.get(key);
+        this.changed(key);
         this.layout();
     }
 

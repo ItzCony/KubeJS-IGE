@@ -4,9 +4,12 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Stream;
 import org.jetbrains.annotations.Nullable;
 
 /** The table of a crafting recipe: how big it is, and the pattern and the key as its cells. */
@@ -75,8 +78,11 @@ public final class Grid {
 
     /** In a table bigger than the common one the pattern is in the middle, as Avaritia shows it. */
     public static JsonElement[] read(JsonObject recipe, int size) {
-        JsonElement[] cells = new JsonElement[size * size];
         List<String> rows = rows(recipe);
+        if (rows.isEmpty() && recipe.get("ingredients") instanceof JsonArray list) {
+            return Arrays.copyOf(list.asList().toArray(JsonElement[]::new), size * size);
+        }
+        JsonElement[] cells = new JsonElement[size * size];
         int top = size > 3 ? (size - rows.size()) / 2 : 0;
         int left = size > 3 ? (size - width(rows)) / 2 : 0;
         for (int row = 0; row < rows.size(); row++) {
@@ -121,6 +127,17 @@ public final class Grid {
         letters.forEach((cell, letter) -> key.add(letter.toString(), cell));
         recipe.add("pattern", pattern);
         recipe.add("key", key);
+    }
+
+    /** The ingredients of a recipe where their places do not matter. */
+    public static void writeList(JsonObject recipe, JsonElement[] cells) {
+        JsonArray list = new JsonArray();
+        Stream.of(cells).filter(Objects::nonNull).forEach(list::add);
+        if (list.isEmpty()) {
+            recipe.remove("ingredients");
+        } else {
+            recipe.add("ingredients", list);
+        }
     }
 
     private Grid() {}
