@@ -1,0 +1,42 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.151'
+}
+
+version = mod_version
+group = 'kubejsige'
+base { archivesName = 'kubejs-ige-1.21.1' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    maven {
+        url = 'https://maven.blamejared.com'
+        content { includeGroup('mezz.jei') }
+    }
+}
+
+neoForge {
+    version = neo_version
+    runs {
+        client { client() }
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'kubejsige'
+        }
+    }
+    mods { kubejsige { sourceSet(sourceSets.main) } }
+}
+
+dependencies {
+    // Thaumcraft is in no Maven: put its JAR into libs/. It is needed to build, not to play. To run the game, put KubeJS with Rhino into run/mods/.
+    compileOnly fileTree(dir: 'libs', include: 'thaumcraft-*.jar')
+    compileOnly "mezz.jei:jei-1.21.1-common-api:${jei_version}"
+}
+
+processResources {
+    def values = [version: mod_version]
+    inputs.properties values
+    filesMatching('META-INF/neoforge.mods.toml') { expand values }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

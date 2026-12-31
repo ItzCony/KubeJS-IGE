@@ -1,0 +1,28 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "kubejsige"
+version = "${version}"
+displayName = "KubeJS IGE"
+description = "In-game editor of the recipes of all mods: edits, adds and disables them and writes a KubeJS script."
+
+[[dependencies.kubejsige]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+[[dependencies.kubejsige]]
+modId = "thaumcraft"
+type = "optional"
+versionRange = "[6.1,)"
+ordering = "AFTER"
+[[dependencies.kubejsige]]
+modId = "kubejs"
+type = "required"
+versionRange = "[2101.7,)"
+ordering = "AFTER"
+[[dependencies.kubejsige]]
+modId = "jei"
+type = "optional"
+versionRange = "[19,)"

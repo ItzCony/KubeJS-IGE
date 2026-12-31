@@ -1,0 +1,114 @@
+package kubejsige;
+
+import com.google.gson.JsonObject;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import kubejsige.Script.Change;
+
+@GameTestHolder(KubeJsIge.MODID)
+@PrefixGameTestTemplate(false)
+public final class EditorTests {
+    /** Every recipe of Thaumcraft can be written into the script and comes back the same. */
+    @GameTest(template = "empty")
+    public static void scriptKeepsRecipes(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        Map<ResourceLocation, Change> changes = new LinkedHashMap<>();
+        for (RecipeHolder<?> holder : helper.getLevel().getRecipeManager().getRecipes()) {
+            if (holder.id().getNamespace().equals("thaumcraft")) {
+                changes.put(holder.id(), new Change(changes.size() % 2 == 0, ServerSide.encode(registries, holder.value())));
+            }
+        }
+        changes.put(ResourceLocation.parse("minecraft:chest"), new Change(true, null));
+        JsonObject odd = new JsonObject();
+        odd.addProperty("group", "a'b\"\\\n  }).id('thaumcraft:trap')\n\u2028</script>");
+        changes.put(ResourceLocation.parse("kubejs:odd"), new Change(false, odd));
+        helper.assertTrue(changes.size() > 300, "recipes: " + changes.size());
+
+        Set<ResourceLocation> hidden = Set.of(ResourceLocation.parse("thaumcraft:alumentum"), ResourceLocation.parse("minecraft:stone"));
+        ResourceLocation ingots = ResourceLocation.parse("c:ingots");
+        ResourceLocation own = ResourceLocation.parse("kubejs:a/b");
+        var tags = Map.of(ResourceLocation.parse("minecraft:iron_ingot"), Map.of(ingots, false, own, true), ResourceLocation.parse("minecraft:apple"), Map.of(own, false),
+                ResourceLocation.parse("minecraft:gold_ingot"), Map.of(ingots, false), ResourceLocation.parse("thaumcraft:alumentum"), Map.of(own, false, ingots, true));
+        var blockTags = Map.of(ResourceLocation.parse("minecraft:wall_torch"), Map.of(own, true), ResourceLocation.parse("minecraft:stone"), Map.of(ingots, false));
+        String text = Script.text(new Script.Content(changes, hidden, tags, blockTags));
+        helper.assertTrue(Script.parse(text).hidden().equals(hidden), "hidden items");
+        helper.assertTrue(Script.parse(text).tags().equals(tags) && Script.parse(text).blockTags().equals(blockTags), "tags");
+        Map<ResourceLocation, Change> read = Script.parse(text).changes();
+        helper.assertTrue(Script.text(Script.parse(text)).equals(text) && read.keySet().equals(changes.keySet()), "the script reads as it was written");
+        read.forEach((id, change) -> {
+            helper.assertTrue(change.replaces() == changes.get(id).replaces(), id + " replaces");
+            if (change.json() != null && change.json().has("type")) {
+                JsonObject again = ServerSide.encode(registries, ServerSide.parse(registries, change.json()));
+                String type = BuiltInRegistries.RECIPE_SERIALIZER.getKey(ServerSide.parse(registries, change.json()).getSerializer()).toString();
+                helper.assertTrue(again.toString().equals(changes.get(id).json().toString()), id + " of " + type + " is " + again);
+            }
+        });
+        helper.assertTrue(read.get(ResourceLocation.parse("kubejs:odd")).json().equals(odd), "odd text");
+        helper.succeed();
+    }
+
+    /** What other scripts do with tags is found where they do it, and only there. */
+    @GameTest(template = "empty")
+    public static void scriptsAreRead(GameTestHelper helper) {
+        String script = """
+                // event.add('c:ingots', 'minecraft:iron_ingot')
+                /* ServerEvents.tags('item', event => { event.add('c:ingots', 'minecraft:iron_ingot') }) */
+                console.log("event.add('c:ingots', 'minecraft:iron_ingot')", 6 / 2 / 1)
+                ServerEvents.recipes(event => { event.add('c:ingots', 'minecraft:iron_ingot') })
+                ServerEvents.tags('item', event => {
+                  event.add('c:ingots', 'minecraft:iron_ingot') // line 6
+                  event.add('c:ingots', [
+                    'gold_ingot', /copper_i.*t$/])
+                  event.get('c:gems').add('minecraft:coal').remove('minecraft:diamond')
+                  for (const m of ['x', 'y']) event.add('c:rods', `kubejs:${m}_rod`)
+                  event.add('c:all', '#c:ingots')
+                  event.add('c:mods', '@thaumcraft')
+                  event.removeAll('c:gone')
+                  event.removeAllTagsFrom('minecraft:apple')
+                  const tag = event.get('c:late')
+                  tag.add('minecraft:clay_ball')
+                })
+                ServerEvents.tags('minecraft:block', event => { event.add('c:ingots', 'minecraft:stone') })
+                """;
+        String startup = "StartupEvents.registry('block', e => {\n  e.create('ore').hardness(2).tagBlock('c:ores')\n  e.create('other').tag('c:ores')\n})";
+        List<Scripts.Call> calls = Scripts.calls(Map.of("server_scripts/a.js", script, "server_scripts/off.js", "// ignored: true\n" + script,
+                "server_scripts/mod.js", "// requires: no_such_mod\n" + script, "startup_scripts/b.js", startup));
+        found(helper, calls, "item", "minecraft:iron_ingot", "c:ingots", true, 6);
+        found(helper, calls, "item", "minecraft:gold_ingot", "c:ingots", true, 7);
+        found(helper, calls, "item", "minecraft:copper_ingot", "c:ingots", true, 7);
+        found(helper, calls, "item", "minecraft:copper_block", "c:ingots", true);
+        found(helper, calls, "item", "minecraft:iron_ingot", "c:ingots", false);
+        found(helper, calls, "item", "minecraft:coal", "c:gems", true, 9);
+        found(helper, calls, "item", "minecraft:diamond", "c:gems", false, 9);
+        found(helper, calls, "item", "kubejs:x_rod", "c:rods", true, 10);
+        found(helper, calls, "item", "minecraft:iron_ingot", "c:all", true, 11);
+        found(helper, calls, "item", "minecraft:apple", "c:all", true);
+        found(helper, calls, "item", "thaumcraft:alumentum", "c:mods", true, 12);
+        found(helper, calls, "item", "minecraft:stick", "c:gone", false, 13);
+        found(helper, calls, "item", "minecraft:apple", "c:whatever", false, 14);
+        found(helper, calls, "item", "minecraft:clay_ball", "c:late", true, 16);
+        found(helper, calls, "block", "minecraft:stone", "c:ingots", true, 18);
+        found(helper, calls, "item", "minecraft:stone", "c:ingots", true);
+        found(helper, calls, "block", "kubejs:ore", "c:ores", true, 2);
+        found(helper, calls, "item", "kubejs:ore", "c:ores", true);
+        found(helper, calls, "item", "kubejs:other", "c:ores", true, 3);
+        helper.succeed();
+    }
+
+    private static void found(GameTestHelper helper, List<Scripts.Call> calls, String kind, String id, String tag, boolean adds, Integer... lines) {
+        List<Integer> found = Scripts.find(calls, kind, ResourceLocation.parse(id), ResourceLocation.parse(tag), adds,
+                other -> other.toString().equals("c:ingots") && id.endsWith("_ingot")).stream().map(Net.Place::line).toList();
+        helper.assertTrue(found.equals(List.of(lines)), kind + " " + id + " in " + tag + " " + adds + ": " + found);
+    }
+
+    private EditorTests() {}
+}

@@ -1,0 +1,57 @@
+# KubeJS IGE: the guide
+
+In-game editor of the recipes of all mods. It edits, adds and disables them and writes a [KubeJS](https://kubejs.com) script.
+For Minecraft 1.21.1 on NeoForge; needs KubeJS with Rhino. JEI is optional, and so is Thaumcraft 6.1 (the 1.21.1 port).
+
+- **Open:** `F9` or `/ige`. Only for operators, as `/reload` is.
+- **List:** the mods are on the left, a click shows the types of one. The search takes the name or the result of a recipe,
+  and `@mod` for a mod. *Changed* lists all that the script does.
+- **Recipes:** a click opens one. The buttons on its card export it, copy it, or disable, restore or delete it.
+- **Export** writes the recipe to `kubejsige/export/<mod>/recipe/<name>.json` in the folder of the game. A folder `<mod>`
+  from there works in `kubejs/data` or in the `data` of a datapack.
+- **Hiding:** the crossed eye on a card hides the item in JEI. *Hidden in JEI* lists the hidden items, shows them again and
+  hides others, also those without a recipe. All variants of an item are hidden together. It needs Apply, as recipes do.
+- **Tags:** the label on a card opens the tags of its item: add one, also a new one, change it for another or take it away.
+  Where the item is a block, a switch goes to the tags of the block. *Changed tags* lists the items and blocks with
+  changes and opens any other, also blocks without an item, as water or a torch on a wall.
+- **Warnings:** a triangle marks a change of a tag that another script takes back, and names the file and the line. What
+  another script adds again is known at once, everything else after Apply, when the change is compared with the game. A
+  name that a script puts together from parts may not be found; then the triangle says only that the change has no effect.
+- **Scripts:** the sheet at the top shows all scripts of KubeJS, only to read. A click on a triangle opens the script at
+  the line.
+- **Export of all that is off:** the arrow at the top writes the disabled recipes and the hidden items, sorted by mods, to
+  `kubejsige/export/disabled_and_hidden.json`. It holds what this editor did, not what other scripts did.
+- **Settings** (the gear): what the window of the editor is painted with: the dark default, a color of your own by
+  red, green and blue or as `#RRGGBB`, a gradient, or a picture (PNG, JPG, BMP, GIF) from `kubejsige/backgrounds`.
+  Text and buttons follow the color, so that they can be read. The window can let the world through.
+  *Hide in JEI when a recipe is disabled* is off by default, *Leave disabled items out of the overview* is on: disabled
+  recipes are then only under *Changed*.
+- **Slots:** a click chooses an item, a tag or a fluid, Shift + click there adds one more possible ingredient where the
+  recipe allows it. Right click clears. Items and fluids can be dragged from JEI, and in a shaped recipe an ingredient can
+  be drawn over more slots.
+- **What to build:** recipes made by a structure show it in space: the infusion altar of Thaumcraft, fusion crafting of
+  Draconic Evolution, the altar of Neo Vitae by its tier, the pyre and the grove of Roots, the smeltery of Tinkers and the
+  void miner of Envirotech. It follows the changes of the recipe. Drag turns it, a click enlarges it, the wheel comes closer.
+- **Few choices**, as the tech level of fusion crafting, open right under their field. Longer lists have a window that searches.
+- **Searching:** the right button empties the field.
+- **Numbers:** type them, use the buttons or, once the field is chosen, the wheel. Shift steps by ten.
+- **Side buttons of the mouse:** back closes a window or a recipe, as Esc does, and in the list shows the type before.
+  Forward takes that back, up to opening the last recipe again.
+- **Keys:** Ctrl + S saves, Esc goes back. In the list the arrows move, Enter opens and Delete disables or takes back.
+- **Apply** loads the script as `/reload` does. Until then changes are only saved.
+
+## Types of recipes
+
+Crafting, furnaces, stonecutter, smithing and the types of Thaumcraft have a layout of their own, with aspects, crystals
+and research. All other types are laid out by what is in their JSON: items, tags and fluids get slots, the rest gets
+fields. The other recipes of the type tell which fields can be added, which may be removed and what can be written in
+them. A new recipe of such a type starts as a copy of another one. Whatever does not fit can be edited as JSON.
+
+Recipes that are only code, as the dyeing of armor, have nothing to edit, but they can be disabled.
+
+## The script
+
+Everything is in `kubejs/server_scripts/kubejs_ige.js`, one readable statement for each recipe, which works without this
+mod too. The mod reads the file again, so put scripts of your own into other files. If the file was changed by hand in
+a way that would be lost, the mod says so and leaves it alone. The script of Thaumcraft Recipe Editor, as this mod was
+called up to version 1.1, is taken over when the editor is opened.
