@@ -35,12 +35,16 @@ public final class Net {
         }
     }
 
-    /** One change of the script. The recipe itself may not be on the client: it is disabled, or not loaded yet. */
-    public record Row(ResourceLocation id, String type, State state, ItemStack icon) {
+    /**
+     * One change of the script. The recipe itself may not be on the client: it is disabled, or not loaded yet.
+     *
+     * @param clash whether the game has something else, although the script is loaded
+     */
+    public record Row(ResourceLocation id, String type, State state, ItemStack icon, boolean clash) {
         static final StreamCodec<RegistryFriendlyByteBuf, Row> CODEC = StreamCodec.composite(
                 ResourceLocation.STREAM_CODEC, Row::id, ByteBufCodecs.STRING_UTF8, Row::type,
                 ByteBufCodecs.VAR_INT.map(i -> State.values()[i], State::ordinal), Row::state,
-                ItemStack.OPTIONAL_STREAM_CODEC, Row::icon, Row::new);
+                ItemStack.OPTIONAL_STREAM_CODEC, Row::icon, ByteBufCodecs.BOOL, Row::clash, Row::new);
     }
 
     /** A place in a script. The lines count from one. */
@@ -61,12 +65,15 @@ public final class Net {
                 ByteBufCodecs.BOOL, Tag::added, ByteBufCodecs.BOOL, Tag::clash, Place.CODEC.apply(ByteBufCodecs.list()), Tag::places, Tag::new);
     }
 
-    /** @param pending the script has changed since the recipes were loaded */
-    public record Changes(List<Row> rows, List<ResourceLocation> hidden, List<Tag> tags, boolean pending) implements CustomPacketPayload {
+    /**
+     * @param pending the script has changed since the recipes were loaded
+     * @param saved   it is the answer to saving a recipe
+     */
+    public record Changes(List<Row> rows, List<ResourceLocation> hidden, List<Tag> tags, boolean pending, boolean saved) implements CustomPacketPayload {
         static final Type<Changes> TYPE = Net.type("changes");
         static final StreamCodec<RegistryFriendlyByteBuf, Changes> CODEC = StreamCodec.composite(
                 Row.CODEC.apply(ByteBufCodecs.list()), Changes::rows, ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list()), Changes::hidden,
-                Tag.CODEC.apply(ByteBufCodecs.list()), Changes::tags, ByteBufCodecs.BOOL, Changes::pending, Changes::new);
+                Tag.CODEC.apply(ByteBufCodecs.list()), Changes::tags, ByteBufCodecs.BOOL, Changes::pending, ByteBufCodecs.BOOL, Changes::saved, Changes::new);
 
         @Override
         public Type<Changes> type() {
@@ -111,7 +118,7 @@ public final class Net {
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("4");
+        PayloadRegistrar registrar = event.registrar("5");
         registrar.playToServer(Request.TYPE, Request.CODEC, ServerSide::handle);
         registrar.playToClient(Changes.TYPE, Changes.CODEC, (payload, context) -> EditorClient.changes(payload));
         registrar.playToClient(RecipeJson.TYPE, RecipeJson.CODEC, (payload, context) -> EditorClient.recipe(payload));

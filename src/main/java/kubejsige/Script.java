@@ -24,15 +24,17 @@ import org.jetbrains.annotations.Nullable;
 /** The KubeJS script this mod writes. It is also where the changes are read from, so there is no second copy of them. */
 public final class Script {
     public static final Path FILE = FMLPaths.GAMEDIR.get().resolve("kubejs/server_scripts/kubejs_ige.js");
-    /** The script of version 1.1, when the editor was only for Thaumcraft. It is the same but for the name. */
-    private static final Path OLD_FILE = FILE.resolveSibling("thaumcraft_recipe_editor.js");
-    private static final String OLD_NAME = "// Written by Thaumcraft Recipe Editor,";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     /** The priority runs it after other scripts, whose recipes can be changed too. */
     private static final String HEAD = """
             // priority: -100
             // Written by KubeJS IGE, which also reads it. Put scripts of your own into other files.
             ServerEvents.recipes(event => {
+            """;
+    /** KubeJS removes only what came from datapacks. The name of a recipe without one is made of the whole recipe, so that is written first. */
+    private static final String OTHERS = """
+              // Also recipes that other scripts added can be removed
+              event.addedRecipes.forEach(r => event.originalRecipes.put(r.serializeChanges().getOrCreateId(), r))
             """;
     /** KubeJS sends this to all players, and then JEI, REI or EMI leaves the items out. */
     private static final String HIDE = "\nRecipeViewerEvents.removeEntries('item', event => {\n";
@@ -73,6 +75,9 @@ public final class Script {
 
     static String text(Content content) {
         StringBuilder out = new StringBuilder(HEAD);
+        if (content.changes().values().stream().anyMatch(Change::replaces)) {
+            out.append(OTHERS);
+        }
         content.changes().forEach((id, change) -> {
             if (change.replaces()) {
                 out.append("  event.remove({ id: '").append(id).append("' })\n");
@@ -144,18 +149,16 @@ public final class Script {
         return content;
     }
 
-    /** @throws IOException also when somebody wrote into the file what would be lost by writing it again */
     static Content read() throws IOException {
-        if (!Files.exists(FILE) && Files.exists(OLD_FILE)) {
-            Files.move(OLD_FILE, FILE);
-        }
-        if (!Files.exists(FILE)) {
-            return new Content();
-        }
-        String text = Files.readString(FILE).replace("\r\n", "\n").replaceFirst(OLD_NAME, "// Written by KubeJS IGE,");
+        return Files.exists(FILE) ? read(Files.readString(FILE).replace("\r\n", "\n")) : new Content();
+    }
+
+    /** @throws IOException when somebody wrote into the file what would be lost by writing it again */
+    static Content read(String text) throws IOException {
         try {
             Content content = parse(text);
-            if (text(content).equals(text)) {
+            String again = text(content);
+            if (again.equals(text) || again.replace(OTHERS, "").equals(text)) { // up to version 1.13.0 without it
                 return content;
             }
         } catch (RuntimeException e) {

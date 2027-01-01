@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import kubejsige.client.Ui.Icon;
@@ -89,20 +88,12 @@ final class ResearchInput extends Input {
 
     // ------------------------------------------------------------------ the list under the field
 
-    /** Above it where there is no room below. */
-    private int listTop() {
-        int height = this.found.size() * ROW + 6;
-        int below = this.getY() + this.height + 2;
-        return below + height > Minecraft.getInstance().getWindow().getGuiScaledHeight() - 4 ? this.getY() - height - 2 : below;
-    }
-
-    private int rowAt(double mouseX, double mouseY) {
-        int row = (int) Math.floor((mouseY - this.listTop() - 3) / ROW);
-        return mouseX >= this.getX() && mouseX < this.getX() + this.width && row >= 0 && row < this.found.size() ? row : -1;
+    private Popup list() {
+        return Popup.of(this, this.getX(), this.width, ROW, this.found.size());
     }
 
     boolean over(double mouseX, double mouseY) {
-        return this.open() && this.rowAt(mouseX, mouseY) >= 0;
+        return this.open() && this.list().at(mouseX, mouseY) >= 0;
     }
 
     boolean clickList(double mouseX, double mouseY) {
@@ -110,7 +101,7 @@ final class ResearchInput extends Input {
             return false;
         }
         this.click();
-        this.take(this.rowAt(mouseX, mouseY));
+        this.take(this.list().at(mouseX, mouseY));
         return true;
     }
 
@@ -118,21 +109,13 @@ final class ResearchInput extends Input {
         if (!this.open()) {
             return;
         }
-        int hot = this.rowAt(mouseX, mouseY);
-        g.pose().pushPose();
-        g.pose().translate(0.0F, 0.0F, 300.0F);
-        int top = this.listTop();
-        Ui.box(g, this.getX(), top, this.width, this.found.size() * ROW + 6, 5, Ui.RAISED, Ui.ACCENT);
-        for (int i = 0; i < this.found.size(); i++) {
-            int y = top + 3 + i * ROW;
-            if (i == hot || hot < 0 && i == this.chosen) {
-                Ui.round(g, this.getX() + 3, y, this.width - 6, ROW, 4, Ui.tone(0xFF4B3F6B));
-            }
-            Component name = this.found.get(i).name();
-            int key = Math.min(this.width / 2, Ui.font().width(this.found.get(i).key()));
-            Ui.text(g, name, this.getX() + 8, y + 3, this.width - key - 24, Ui.TEXT);
-            Ui.text(g, Component.literal(this.found.get(i).key()), this.getX() + this.width - 8 - key, y + 3, key, Ui.MUTED);
-        }
-        g.pose().popPose();
+        Popup list = this.list();
+        int hot = list.at(mouseX, mouseY);
+        list.draw(g, hot < 0 ? this.chosen : hot, (i, y) -> {
+            Thaum.Known known = this.found.get(i);
+            int key = Math.min(this.width / 2, Ui.font().width(known.key()));
+            Ui.text(g, known.name(), this.getX() + 8, y + 3, this.width - key - 24, Ui.TEXT);
+            Ui.text(g, Component.literal(known.key()), this.getX() + this.width - 8 - key, y + 3, key, Ui.MUTED);
+        });
     }
 }

@@ -65,8 +65,7 @@ final class Backdrop {
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         CHOSEN = builder.comment("dark, color, violet, ocean, forest, ember, or the name of a picture in kubejsige/backgrounds")
-                // the other two were behind the panel up to version 1.4
-                .define("background", DARK, value -> value instanceof String name && !name.equals("blur") && !name.equals("world"));
+                .define("background", DARK);
         RED = builder.comment("The color, when the background is \"color\"").defineInRange("red", 32, 0, 255);
         GREEN = builder.defineInRange("green", 48, 0, 255);
         BLUE = builder.defineInRange("blue", 96, 0, 255);

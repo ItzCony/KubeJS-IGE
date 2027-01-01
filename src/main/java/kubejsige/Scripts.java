@@ -17,6 +17,7 @@ import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.GsonHelper;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
@@ -26,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
 final class Scripts {
     private static final String STARTUP = "startup_scripts/";
     /** What a script needs to be loaded, as KubeJS reads it. */
-    private static final Pattern PROPERTY = Pattern.compile("^\\s*//\\s*(ignored?|requires)\\s*[:=]?\\s*(\\w+)\\s*$", Pattern.MULTILINE);
+    private static final Pattern PROPERTY = Pattern.compile("^\\s*//\\s*(ignored?|requires|packmode)\\s*[:=]?\\s*(\\w+)\\s*$", Pattern.MULTILINE);
     /** Comments, texts in the three kinds of quotes, a regular expression, a word or any other sign. */
     private static final Pattern TOKEN = Pattern.compile("//[^\\n]*|/\\*.*?\\*/"
             + "|'([^'\\\\\\n]*+(?:\\\\.[^'\\\\\\n]*+)*+)'|\"([^\"\\\\\\n]*+(?:\\\\.[^\"\\\\\\n]*+)*+)\"|`([^`\\\\]*+(?:\\\\.[^`\\\\]*+)*+)`"
@@ -81,19 +82,32 @@ final class Scripts {
     }
 
     /** What all scripts but the one of the editor do with tags. */
-    static List<Call> calls(Map<String, String> scripts) {
+    static List<Call> calls(Map<String, String> scripts, String packMode) {
         List<Call> calls = new ArrayList<>();
         scripts.forEach((file, text) -> {
-            if (!file.startsWith("client_scripts/") && !file.equals("server_scripts/" + Script.FILE.getFileName()) && isLoaded(text)) {
+            if (!file.startsWith("client_scripts/") && !file.equals("server_scripts/" + Script.FILE.getFileName()) && isLoaded(text, packMode)) {
                 calls(file, text, calls);
             }
         });
         return calls;
     }
 
-    private static boolean isLoaded(String text) {
+    /** The mode of the pack, which some scripts are only for. */
+    static String packMode() {
+        try {
+            return GsonHelper.getAsString(GsonHelper.parse(Files.readString(FMLPaths.GAMEDIR.get().resolve("kubejs/config/common.json"))), "packmode", "");
+        } catch (IOException | RuntimeException e) {
+            return ""; // as KubeJS has it without the file
+        }
+    }
+
+    private static boolean isLoaded(String text, String packMode) {
         for (Matcher m = PROPERTY.matcher(text); m.find();) {
-            if (m.group(1).equals("requires") ? !m.group(2).equals("client") && !ModList.get().isLoaded(m.group(2)) : m.group(2).equals("true")) {
+            if (switch (m.group(1)) {
+                case "requires" -> !m.group(2).equals("client") && !ModList.get().isLoaded(m.group(2));
+                case "packmode" -> !m.group(2).equals(packMode);
+                default -> m.group(2).equals("true");
+            }) {
                 return false;
             }
         }
@@ -106,6 +120,8 @@ final class Scripts {
         boolean startup = file.startsWith(STARTUP);
         int end = startup ? tokens.size() : 0; // where the tag event that is being read ends
         Set<String> kinds = Set.of();
+        int line = 1;
+        int counted = 0;
         for (int i = 2; i + 1 < tokens.size(); i++) {
             Token name = tokens.get(i);
             if (name.kind() != Kind.NAME || !tokens.get(i - 1).is(".") || !tokens.get(i + 1).is("(")) {
@@ -131,7 +147,10 @@ final class Scripts {
             List<Token> rest = given.subList(Math.min(comma + 1, given.size()), given.size());
             int start = start(tokens, i);
             List<Token> before = start == i ? List.of() : tokens.subList(start + 2, close(tokens, start + 1));
-            Net.Place place = new Net.Place(file, (int) text.substring(0, name.at()).chars().filter(c -> c == '\n').count() + 1, line(text, name.at()));
+            for (; counted < name.at(); counted++) {
+                line += text.charAt(counted) == '\n' ? 1 : 0;
+            }
+            Net.Place place = new Net.Place(file, line, line(text, name.at()));
             if (startup) {
                 Set<String> of = switch (name.text()) {
                     case "tag", "tagBoth" -> Set.of();

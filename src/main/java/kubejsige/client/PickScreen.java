@@ -36,7 +36,7 @@ final class PickScreen extends Modal {
     /** @param tag its name with #, null for an item */
     private record Entry(ItemStack stack, @Nullable String tag, int size, String words) {}
 
-    private static final List<Entry> RECENT = new ArrayList<>();
+    static final List<Entry> RECENT = new ArrayList<>();
     private static String last = "";
     private static boolean lastTags;
 

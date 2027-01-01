@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import java.util.Arrays;
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -87,8 +88,8 @@ public final class EditorTests {
                 ServerEvents.tags('minecraft:block', event => { event.add('c:ingots', 'minecraft:stone') })
                 """;
         String startup = "StartupEvents.registry('block', e => {\n  e.create('ore').hardness(2).tagBlock('c:ores')\n  e.create('other').tag('c:ores')\n})";
-        List<Scripts.Call> calls = Scripts.calls(Map.of("server_scripts/a.js", script, "server_scripts/off.js", "// ignored: true\n" + script,
-                "server_scripts/mod.js", "// requires: no_such_mod\n" + script, "startup_scripts/b.js", startup));
+        List<Scripts.Call> calls = Scripts.calls(Map.of("server_scripts/a.js", script, "server_scripts/mode.js", "// packmode: expert\n" + script, "server_scripts/off.js", "// ignored: true\n" + script,
+                "server_scripts/mod.js", "// requires: no_such_mod\n" + script, "startup_scripts/b.js", startup), "normal");
         found(helper, calls, "item", "minecraft:iron_ingot", "c:ingots", true, 6);
         found(helper, calls, "item", "minecraft:gold_ingot", "c:ingots", true, 7);
         found(helper, calls, "item", "minecraft:copper_ingot", "c:ingots", true, 7);
@@ -109,6 +110,58 @@ public final class EditorTests {
         found(helper, calls, "item", "kubejs:ore", "c:ores", true);
         found(helper, calls, "item", "kubejs:other", "c:ores", true, 3);
         helper.succeed();
+    }
+
+    /** Scripts that players have must stay readable: a changed format needs a reader of the old one. */
+    @GameTest(template = "empty")
+    public static void oldScriptsAreRead(GameTestHelper helper) throws IOException {
+        String old = """
+                // priority: -100
+                // Written by KubeJS IGE, which also reads it. Put scripts of your own into other files.
+                ServerEvents.recipes(event => {
+                  event.remove({ id: 'minecraft:tnt' })
+                  event.remove({ id: 'minecraft:piston' })
+                  event.custom({
+                    "type": "minecraft:crafting_shapeless",
+                    "ingredients": [
+                      {
+                        "item": "minecraft:paper"
+                      }
+                    ],
+                    "result": {
+                      "id": "minecraft:piston",
+                      "count": 1
+                    }
+                  }).id('minecraft:piston')
+                })
+
+                RecipeViewerEvents.removeEntries('item', event => {
+                  event.remove('minecraft:dirt')
+                })
+
+                ServerEvents.tags('item', event => {
+                  event.add('c:ingots', 'minecraft:apple')
+                })
+
+                // Takes items out of tags, also those that are there through another tag
+                ServerEvents.generateData('last', event => {
+                  event.json('c:tags/item/gems', { values: [], remove: ['minecraft:coal', 'minecraft:diamond'] })
+                })
+                """;
+        Script.Content content = Script.read(old);
+        helper.assertTrue(content.changes().size() == 2 && content.hidden().size() == 1 && content.tags().size() == 3, "version 1.13.0");
+        String now = old.replace("ServerEvents.recipes(event => {\n", """
+                ServerEvents.recipes(event => {
+                  // Also recipes that other scripts added can be removed
+                  event.addedRecipes.forEach(r => event.originalRecipes.put(r.serializeChanges().getOrCreateId(), r))
+                """);
+        helper.assertTrue(Script.text(content).equals(now) && Script.read(now).equals(content), "version 1.13.1");
+        try {
+            Script.read(old + "// mine");
+            helper.fail("a comment of the player would be lost");
+        } catch (IOException e) {
+            helper.succeed();
+        }
     }
 
     private static void found(GameTestHelper helper, List<Scripts.Call> calls, String kind, String id, String tag, boolean adds, Integer... lines) {

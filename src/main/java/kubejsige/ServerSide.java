@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import java.io.IOException;
 import java.io.Reader;
+import java.nio.file.FileSystemException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -34,8 +35,14 @@ import kubejsige.Script.Change;
 
 /** Reads and writes the script for those who may also use /reload. */
 public final class ServerSide {
+    /** In place of the type, when a recipe of another script is disabled: then nothing knows it. */
+    public static final String OTHER_SCRIPT = "kubejs:script";
     /** The script has changed since the recipes were loaded. */
     static boolean pending;
+    /** It has changed since the game last read the scripts, which is some seconds before it has the recipes. */
+    static boolean missed;
+    /** What the scripts do with tags. Read when the editor opens and after a reload, not with every click. */
+    @Nullable private static List<Scripts.Call> calls;
 
     static void handle(Request request, IPayloadContext context) {
         ServerPlayer player = (ServerPlayer) context.player();
@@ -50,6 +57,9 @@ public final class ServerSide {
                 String text = scripts.getOrDefault(request.json(), "");
                 PacketDistributor.sendToPlayer(player, new Net.ScriptText(request.json(), text.substring(0, Math.min(text.length(), Net.ScriptText.MAX)), List.copyOf(scripts.keySet())));
                 return;
+            }
+            if (request.action() == Net.Action.LIST) {
+                calls = null;
             }
             Script.Content script = Script.read();
             Map<ResourceLocation, Change> changes = script.changes();
@@ -94,9 +104,12 @@ public final class ServerSide {
                     return; // the client asks again when the recipes come
                 }
             }
-            PacketDistributor.sendToPlayer(player, new Net.Changes(rows(server, changes), List.copyOf(script.hidden()), tags(script), pending));
+            PacketDistributor.sendToPlayer(player, new Net.Changes(rows(server, changes), List.copyOf(script.hidden()), tags(script), pending,
+                    request.action() == Net.Action.SAVE));
         } catch (IOException | RuntimeException e) {
-            PacketDistributor.sendToPlayer(player, new Net.Failure(String.valueOf(e.getMessage())));
+            KubeJsIge.LOGGER.warn("{} of {} failed", request.action(), request.id(), e);
+            // the message of these is only the path of the file
+            PacketDistributor.sendToPlayer(player, new Net.Failure(e instanceof FileSystemException ? e.toString() : String.valueOf(e.getMessage())));
         }
     }
 
@@ -112,7 +125,9 @@ public final class ServerSide {
     private static List<Net.Tag> tags(Script.Content script) throws IOException {
         List<Net.Tag> all = new ArrayList<>();
         if (!script.tags().isEmpty() || !script.blockTags().isEmpty()) {
-            List<Scripts.Call> calls = Scripts.calls(Scripts.read());
+            if (calls == null) {
+                calls = Scripts.calls(Scripts.read(), Scripts.packMode());
+            }
             script.tags().forEach((id, tags) -> tags.forEach((tag, added) -> all.add(tag(BuiltInRegistries.ITEM, id, tag, added, calls))));
             script.blockTags().forEach((id, tags) -> tags.forEach((tag, added) -> all.add(tag(BuiltInRegistries.BLOCK, id, tag, added, calls))));
         }
@@ -135,6 +150,7 @@ public final class ServerSide {
     private static void write(Script.Content script) throws IOException {
         Script.write(script);
         pending = true;
+        missed = true;
     }
 
     /** Whether there is such a recipe without the script. */
@@ -157,7 +173,7 @@ public final class ServerSide {
         if (live.isPresent()) {
             return encode(server.registryAccess(), live.get().value());
         }
-        Resource file = file(server, id).orElseThrow(() -> new IOException("There is no recipe " + id));
+        Resource file = file(server, id).orElseThrow(() -> new IOException("There is no recipe " + id + ". If another script adds it, restore it first."));
         try (Reader reader = file.openAsReader()) {
             JsonObject json = GsonHelper.parse(reader);
             json.remove("neoforge:conditions");
@@ -179,22 +195,37 @@ public final class ServerSide {
     private static List<Net.Row> rows(MinecraftServer server, Map<ResourceLocation, Change> changes) {
         List<Net.Row> rows = new ArrayList<>();
         changes.forEach((id, change) -> {
-            String type = "";
+            String type = OTHER_SCRIPT;
             ItemStack icon = ItemStack.EMPTY;
             try {
                 JsonObject json = json(server, changes, id);
                 type = GsonHelper.getAsString(json, "type");
                 icon = icon(parse(server.registryAccess(), json), server.registryAccess());
             } catch (IOException | RuntimeException e) {
-                KubeJsIge.LOGGER.warn("Changed recipe {} cannot be shown: {}", id, e.getMessage());
+                KubeJsIge.LOGGER.debug("Changed recipe {} cannot be shown: {}", id, e.getMessage());
             }
-            rows.add(new Net.Row(id, type, change.json() == null ? State.DISABLED : change.replaces() ? State.EDITED : State.ADDED, icon));
+            rows.add(new Net.Row(id, type, change.json() == null ? State.DISABLED : change.replaces() ? State.EDITED : State.ADDED, icon,
+                    !pending && isClash(server, id, change)));
         });
         return rows;
     }
 
+    /** Whether the game has something else than the script says: KubeJS refused it, or a mod adds the recipe after KubeJS. */
+    private static boolean isClash(MinecraftServer server, ResourceLocation id, Change change) {
+        var live = server.getRecipeManager().byKey(id);
+        if (change.json() == null || live.isEmpty()) {
+            return live.isPresent() == (change.json() == null);
+        }
+        try {
+            var registries = server.registryAccess();
+            return !encode(registries, live.get().value()).equals(encode(registries, parse(registries, change.json())));
+        } catch (RuntimeException e) {
+            return false; // a mod that cannot write its recipe, so there is nothing to compare
+        }
+    }
+
     /** What a recipe makes, or what it changes when it makes nothing of its own. */
-    static ItemStack icon(Recipe<?> recipe, HolderLookup.Provider registries) {
+    public static ItemStack icon(Recipe<?> recipe, HolderLookup.Provider registries) {
         ItemStack result = recipe.getResultItem(registries);
         if (result.isEmpty()) {
             for (Ingredient ingredient : recipe.getIngredients()) {

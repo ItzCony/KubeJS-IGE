@@ -108,6 +108,8 @@ mod too, so a finished pack does not have to ship the editor.
 
 ```js
 ServerEvents.recipes(event => {
+  // Also recipes that other scripts added can be removed
+  event.addedRecipes.forEach(r => event.originalRecipes.put(r.serializeChanges().getOrCreateId(), r))
   event.remove({ id: 'minecraft:tnt' })
   event.custom({
     "type": "minecraft:crafting_shapeless",
@@ -129,9 +131,9 @@ ServerEvents.recipes(event => {
 
 ## Known limits
 
-- Tested in single player, with a pack that has 200 types of recipes. All but one were saved the same as they were loaded; the
+- Tested in single player and on a server, with a pack that has 200 types of recipes. All but one were saved the same as they were loaded; the
   exception is the athanor of Neo Vitae, whose recipes without a chance output KubeJS refuses.
-- The windows of the editor were not tested on a remote server yet.
+- Recipes that a mod adds after KubeJS, as the singularities of Avaritia, stay as they are. The editor says so after Apply.
 - Recipes that are only code, as the dyeing of armor, can be disabled but not edited.
 
 ## Building

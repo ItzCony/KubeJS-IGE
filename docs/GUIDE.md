@@ -20,6 +20,8 @@ For Minecraft 1.21.1 on NeoForge; needs KubeJS with Rhino. JEI is optional, and 
 - **Warnings:** a triangle marks a change of a tag that another script takes back, and names the file and the line. What
   another script adds again is known at once, everything else after Apply, when the change is compared with the game. A
   name that a script puts together from parts may not be found; then the triangle says only that the change has no effect.
+  On a recipe it means that the game does not have the change: KubeJS refused it, or a mod adds the recipe after KubeJS,
+  as Avaritia does with its singularities.
 - **Scripts:** the sheet at the top shows all scripts of KubeJS, only to read. A click on a triangle opens the script at
   the line.
 - **Export of all that is off:** the arrow at the top writes the disabled recipes and the hidden items, sorted by mods, to
@@ -65,5 +67,4 @@ Recipes that are only code, as the dyeing of armor, have nothing to edit, but th
 
 Everything is in `kubejs/server_scripts/kubejs_ige.js`, one readable statement for each recipe, which works without this
 mod too. The mod reads the file again, so put scripts of your own into other files. If the file was changed by hand in
-a way that would be lost, the mod says so and leaves it alone. The script of Thaumcraft Recipe Editor, as this mod was
-called up to version 1.1, is taken over when the editor is opened.
+a way that would be lost, the mod says so and leaves it alone.

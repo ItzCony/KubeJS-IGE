@@ -36,6 +36,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
@@ -112,9 +113,15 @@ public final class EditorClient {
 
     @SubscribeEvent
     static void onRecipes(RecipesUpdatedEvent event) {
-        if (Minecraft.getInstance().screen instanceof ListScreen) {
+        if (Minecraft.getInstance().screen instanceof EditorScreen) {
             send(Action.LIST, Net.NONE, "");
         }
+    }
+
+    /** Enchantments and the like belong to the world, in another one the items that have them cannot be written. */
+    @SubscribeEvent
+    static void onLeave(ClientPlayerNetworkEvent.LoggingOut event) {
+        PickScreen.RECENT.clear();
     }
 
     /** The side buttons of the mouse. Back is what Esc does, only it stays in the editor. */
@@ -218,29 +225,28 @@ public final class EditorClient {
         boolean applied = applying && !pending;
         applying = false;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen instanceof ListScreen list) {
+        if (payload.saved() && mc.screen instanceof EditScreen edit) {
+            ListScreen list = ListScreen.from(edit.id);
+            mc.setScreen(list);
+            list.done(Component.translatable("kubejsige.saved"));
+        } else if (mc.screen instanceof ListScreen list) {
             list.refresh();
             if (!wanted.isEmpty()) {
                 ItemStack item = wanted;
                 wanted = ItemStack.EMPTY;
                 list.find(item);
-            } else if (applied) {
-                // KubeJS has rules of its own, so what the game can read may still be refused
-                List<String> refused = changes.values().stream().filter(row -> row.state() != Net.State.DISABLED
-                        && mc.level.getRecipeManager().byKey(row.id()).isEmpty()).map(row -> row.id().toString()).toList();
-                List<String> lost = payload.tags().stream().filter(Net.Tag::clash).map(tag -> "#" + tag.tag() + " – " + tag.id()).toList();
-                if (!refused.isEmpty()) {
-                    list.fail(Component.translatable("kubejsige.refused", refused.size(), refused.getFirst()));
-                } else if (!lost.isEmpty()) {
-                    list.fail(Component.translatable("kubejsige.tags_lost", lost.size(), lost.getFirst()));
-                } else {
-                    list.done(Component.translatable("kubejsige.applied"));
-                }
             }
-        } else if (mc.screen instanceof EditScreen edit) { // it was saved
-            ListScreen list = ListScreen.from(edit.id);
-            mc.setScreen(list);
-            list.done(Component.translatable("kubejsige.saved"));
+        }
+        if (applied && mc.screen instanceof EditorScreen screen) {
+            List<String> refused = changes.values().stream().filter(Net.Row::clash).map(row -> row.id().toString()).toList();
+            List<String> lost = payload.tags().stream().filter(Net.Tag::clash).map(tag -> "#" + tag.tag() + " - " + tag.id()).toList();
+            if (!refused.isEmpty()) {
+                screen.fail(Component.translatable("kubejsige.refused", refused.size(), refused.getFirst()));
+            } else if (!lost.isEmpty()) {
+                screen.fail(Component.translatable("kubejsige.tags_lost", lost.size(), lost.getFirst()));
+            } else {
+                screen.done(Component.translatable("kubejsige.applied"));
+            }
         }
     }
 

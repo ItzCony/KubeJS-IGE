@@ -22,8 +22,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CustomRecipe;
-import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.ItemLike;
 import org.jetbrains.annotations.Nullable;
@@ -177,8 +175,9 @@ final class ListScreen extends EditorScreen {
     /** Recipes of a type the editor does not know start as a copy of another one. */
     private boolean canCreate(String type) {
         Schema schema = Schema.TYPES.get(type);
-        return schema != null ? !schema.fields().isEmpty() : !type.contains("crafting_special_") && this.recipes.getOrDefault(type, List.of()).stream().findFirst().flatMap(r -> this.minecraft.level.getRecipeManager().byKey(r.id()))
-                .filter(r -> !(r.value() instanceof CustomRecipe)).isPresent();
+        return schema != null ? !schema.fields().isEmpty() : !type.contains("crafting_special_") && !type.equals(ServerSide.OTHER_SCRIPT) && this.recipes.getOrDefault(type, List.of()).stream().findFirst()
+                // one that is disabled is not in the game, and can be copied as well
+                .filter(r -> !(this.minecraft.level.getRecipeManager().byKey(r.id()).map(h -> (Object) h.value()).orElse(null) instanceof CustomRecipe)).isPresent();
     }
 
     private void create(String type) {
@@ -225,8 +224,12 @@ final class ListScreen extends EditorScreen {
         return card.type().equals(BLOCK_TAGS);
     }
 
-    /** Whether something else takes back a change of the tags of the card. */
+    /** Whether the game has something else than the script says. */
     private static boolean isClash(Shown card) {
+        if (card.state() != null) {
+            Net.Row row = EditorClient.changes.get(card.id());
+            return row != null && row.clash();
+        }
         return (isBlock(card) || card.type().equals(TAGS))
                 && EditorClient.tags(isBlock(card)).getOrDefault(card.id(), Map.of()).values().stream().anyMatch(Net.Tag::clash);
     }
@@ -330,7 +333,7 @@ final class ListScreen extends EditorScreen {
         for (RecipeHolder<?> holder : this.minecraft.level.getRecipeManager().getRecipes()) {
             ResourceLocation type = BuiltInRegistries.RECIPE_SERIALIZER.getKey(holder.value().getSerializer());
             if (type != null) {
-                ItemStack icon = this.icon(holder.value());
+                ItemStack icon = ServerSide.icon(holder.value(), this.minecraft.level.registryAccess());
                 if (!icon.isEmpty()) {
                     Schema.ICONS.computeIfAbsent(type.toString(), t -> Schema.findIcon(t, holder.value(), icon));
                 }
@@ -358,11 +361,6 @@ final class ListScreen extends EditorScreen {
         int bottom = this.top + this.panelHeight - 8 - (pending ? 30 : 0);
         this.cards.setHeight(bottom - this.cards.getY());
         this.cards.scroll.area(this.cards.getX(), this.cards.getY(), this.cards.getWidth(), this.cards.getHeight());
-    }
-
-    private ItemStack icon(Recipe<?> recipe) {
-        ItemStack result = recipe.getResultItem(this.minecraft.level.registryAccess());
-        return result.isEmpty() ? recipe.getIngredients().stream().map(Ingredient::getItems).filter(s -> s.length > 0).map(s -> s[0]).findFirst().orElse(ItemStack.EMPTY) : result;
     }
 
     /** All the words; one with @ is the start of a mod. */
