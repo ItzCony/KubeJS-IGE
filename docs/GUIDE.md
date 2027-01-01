@@ -66,7 +66,12 @@ They are under the mod, one for each mob: what the loot fabricator makes, what t
 data for each tier. `Ctrl` and the wheel open the model that is in the hand, or that makes the item. *New model* asks for a mob
 that has no model yet and fills in the rest as most models of the mod have it; only the loot is missing. The game then
 treats it as any other: use a model framework on the mob. Blocks can have models too, also when those of the mod are
-turned off in its settings. A mob can have only one model, so a copy needs another mob. Loot of mods that are not there has no slot, and stays in the file. A placed
+turned off in its settings. A mob can have only one model, so a copy needs another mob.
+
+*Display* shows the mob as it will be in a slot, with sliders for its size and its place. *Fit into the slot* sets them so
+that nothing of the mob is over the edges, also in the hand. New models of big mobs start that way.
+
+Loot of mods that are not there has no slot, and stays in the file. A placed
 fabricator remembers the number of the chosen loot, so add new loot at the end, or choose again in the fabricator.
 
 A color written as `#RRGGBB` has sliders for red, green and blue, in recipes of all mods.

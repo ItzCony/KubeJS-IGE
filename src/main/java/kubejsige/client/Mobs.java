@@ -74,7 +74,7 @@ final class Mobs {
         int color = block ? BuiltInRegistries.BLOCK.get(id).defaultMapColor().col
                 : egg(BuiltInRegistries.ENTITY_TYPE.get(id)).getItem() instanceof SpawnEggItem egg ? egg.getColor(0) & 0xFFFFFF : 0;
         String trivia = "hostilenetworks.trivia." + id.getPath();
-        return JsonParser.parseString("""
+        JsonObject fresh = JsonParser.parseString("""
                 {
                   "type": "%s",
                   "%s": "%s",
@@ -89,6 +89,13 @@ final class Mobs {
                 }""".formatted(type, block ? "block" : "entity", id, Input.hex(color == 0 ? 0xFFFFFF : color), block ? "\"scale\": 3" : "",
                 block ? "minecraft:cobblestone" : "hostilenetworks:overworld_prediction", I18n.exists(trivia) ? trivia : "",
                 block ? ", \"upgrade_conditions\": [{\"condition\": \"minecraft:reference\", \"name\": \"hostilenetworks:not_silk_touch\"}]" : "")).getAsJsonObject();
+        if (!block) {
+            Figure.fit(fresh);
+            if (Figure.number(fresh, "scale") >= 1.0F) { // it is not too big
+                fresh.add("display", new JsonObject());
+            }
+        }
+        return fresh;
     }
 
     private Mobs() {}

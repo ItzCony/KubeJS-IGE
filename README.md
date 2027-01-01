@@ -35,7 +35,7 @@ Crafting, furnaces, stonecutter, smithing, Thaumcraft and the tables of Avaritia
 by what is in them: items, tags and fluids get slots, the rest gets fields. What does not fit can be edited as JSON.
 
 The data models of Hostile Neural Networks are no recipes, but they are here as well: change what the loot fabricator
-makes of each mob, disable a model, or start a new one: choose a mob that has none, add its loot and mix the color.
+makes of each mob, disable a model, or start a new one: choose a mob that has none, add its loot and mix the color. A mob that is too big for a slot is made to fit with one click.
 
 ![A new data model of a mob with its loot and the color of its name](docs/images/model.png)
 

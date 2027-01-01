@@ -9,7 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 /** A number, with its name above. */
-final class Slider extends AbstractSliderButton {
+class Slider extends AbstractSliderButton {
     private final String name;
     private final IntSupplier now;
     private final IntConsumer set;
@@ -44,7 +44,7 @@ final class Slider extends AbstractSliderButton {
         this.updateMessage();
     }
 
-    private int number() {
+    int number() {
         return (int) Math.round(Mth.lerp(this.value, this.min, this.max));
     }
 

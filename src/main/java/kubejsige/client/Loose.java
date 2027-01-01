@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import kubejsige.Models;
@@ -38,6 +39,8 @@ final class Loose {
     /** A small field with its name above. */
     private static final int ROW = 33;
     private static final int NAME = 11;
+    /** The fields of a display that have sliders. */
+    private static final Set<String> FIGURE = Set.of("scale", "x_offset", "y_offset", "z_offset");
     /** Fields that are only in the JSON. The conditions say which mod has to be there. */
     private static final Set<String> HIDDEN = Set.of("type", "neoforge:conditions");
 
@@ -351,9 +354,49 @@ final class Loose {
 
     private void group(Flow flow, String path, String key, Component name, JsonObject object, @Nullable Runnable remove) {
         flow.end();
-        List<String> more = this.samples.missing(path, object);
+        boolean figure = this.type.equals(Models.MOBS) && path.equals(".display");
+        Predicate<String> field = k -> !figure || !FIGURE.contains(k);
+        List<String> more = this.samples.missing(path, object).stream().filter(field).toList();
         this.name(key, name, flow.left, flow.y, remove, object, path, more);
-        flow.y = this.box(flow, flow.y + NAME, flow.right - 6, inner -> this.fields(inner, path, object, List.copyOf(object.keySet()))) + 4;
+        flow.y = this.box(flow, flow.y + NAME, flow.right - 6, inner -> {
+            if (figure) {
+                this.figure(inner);
+            }
+            this.fields(inner, path, object, object.keySet().stream().filter(field).toList());
+        }) + 4;
+    }
+
+    /** How big the mob of a data model is and where it stands, beside what it looks like. */
+    private void figure(Flow flow) {
+        JsonObject recipe = this.screen.recipe;
+        int x = flow.left + Figure.SIZE + 8;
+        int room = flow.right - x;
+        this.screen.place(new Figure(recipe), flow.left, flow.y);
+        UiButton fit = new UiButton(Style.PLAIN, Icon.SPARK, Component.translatable("kubejsige.fit"), true, () -> {
+            Figure.fit(recipe);
+            this.screen.changed("display");
+        });
+        fit.setTooltip(Tooltip.create(Component.translatable("kubejsige.fit_help")));
+        this.screen.place(fit, flow.right - fit.getWidth(), flow.y + 5);
+        this.screen.place(this.slider(recipe, room - fit.getWidth() - 8, "scale", 100, 1, Math.max(200, Math.round(Figure.number(recipe, "scale") * 100.0F))), x, flow.y);
+        int third = (room - 16) / 3;
+        for (String key : List.of("x_offset", "y_offset", "z_offset")) {
+            this.screen.place(this.slider(recipe, third, key, 10, -50, 50), x, flow.y + ROW);
+            x += third + 8;
+        }
+        flow.y += Figure.SIZE + 4;
+    }
+
+    private Slider slider(JsonObject recipe, int width, String key, int parts, int min, int max) {
+        return new Slider(0, 0, width, "kubejsige.figure." + key, () -> Math.round(Figure.number(recipe, key) * parts), now -> {
+            Figure.number(recipe, key, now / (double) parts);
+            this.screen.changed("display");
+        }, min, max, Ui.ACCENT) {
+            @Override
+            protected void updateMessage() {
+                this.setMessage(Component.translatable("kubejsige.figure." + key, parts == 100 ? String.valueOf(this.number()) : String.valueOf(this.number() / (double) parts)));
+            }
+        };
     }
 
     private void list(Flow flow, String path, String key, Component name, JsonArray array, @Nullable Runnable remove) {
