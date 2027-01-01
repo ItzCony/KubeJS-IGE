@@ -51,7 +51,8 @@ import org.lwjgl.glfw.GLFW;
 @Mod(value = KubeJsIge.MODID, dist = Dist.CLIENT)
 @EventBusSubscriber(modid = KubeJsIge.MODID, value = Dist.CLIENT)
 public final class EditorClient {
-    static final KeyMapping OPEN = new KeyMapping("key.kubejsige.open", InputConstants.KEY_F9, "key.categories.misc");
+    private static final String CATEGORY = "key.categories.kubejsige";
+    static final KeyMapping OPEN = new KeyMapping("key.kubejsige.open", InputConstants.KEY_F9, CATEGORY);
     /** Active only over an item, so that with an empty hand Ctrl and the wheel still copy a block with its contents. */
     private static final KeyMapping OPEN_ITEM = new KeyMapping("key.kubejsige.open_item", new IKeyConflictContext() {
         @Override
@@ -63,7 +64,7 @@ public final class EditorClient {
         public boolean conflicts(IKeyConflictContext other) {
             return other == this;
         }
-    }, KeyModifier.CONTROL, InputConstants.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_MIDDLE, "key.categories.misc");
+    }, KeyModifier.CONTROL, InputConstants.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_MIDDLE, CATEGORY);
     /** The item under the mouse in the lists of JEI, when it is there. */
     static Supplier<ItemStack> inJei = () -> ItemStack.EMPTY;
     /** The item whose recipe opens once the changes are known. */

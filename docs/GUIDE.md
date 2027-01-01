@@ -6,7 +6,7 @@ For Minecraft 1.21.1 on NeoForge; needs KubeJS with Rhino. JEI is optional, and 
 - **Open:** `F9` or `/ige`. Only for operators, as `/reload` is.
 - **From an item:** hold an item and press the mouse wheel with `Ctrl` to open its recipe at once. In an inventory and in
   JEI it takes the item under the mouse. When more recipes make the item, a window asks which one. With an empty hand
-  the game keeps the keys for copying a block. They can be changed in the controls of the game.
+  the game keeps the keys for copying a block. They can be changed in the controls of the game, under *KubeJS IGE*.
 - **List:** the mods are on the left, a click shows the types of one. The search takes the name or the result of a recipe,
   and `@mod` for a mod. *Changed* lists all that the script does.
 - **Recipes:** a click opens one. The buttons on its card export it, copy it, or disable, restore or delete it.
