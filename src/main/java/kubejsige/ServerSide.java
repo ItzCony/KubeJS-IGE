@@ -33,7 +33,7 @@ import kubejsige.Net.State;
 import kubejsige.Script.Change;
 
 /** Reads and writes the script for those who may also use /reload. */
-final class ServerSide {
+public final class ServerSide {
     /** The script has changed since the recipes were loaded. */
     static boolean pending;
 
@@ -165,7 +165,7 @@ final class ServerSide {
         }
     }
 
-    static JsonObject encode(HolderLookup.Provider registries, Recipe<?> recipe) {
+    public static JsonObject encode(HolderLookup.Provider registries, Recipe<?> recipe) {
         JsonObject json = Recipe.CODEC.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), recipe)
                 .getOrThrow(JsonParseException::new).getAsJsonObject();
         json.remove("_kubejs_changed_marker"); // some mods keep the whole JSON of a recipe, with what KubeJS noted in it

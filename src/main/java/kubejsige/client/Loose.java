@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import kubejsige.client.ChoiceModal.Choice;
 import kubejsige.client.Schema.Field;
@@ -32,8 +31,6 @@ import org.jetbrains.annotations.Nullable;
  * kind, and the other recipes of the type tell which fields can be added or left out.
  */
 final class Loose {
-    /** Fields with what the recipe makes. */
-    private static final Pattern MADE = Pattern.compile("result|output|product|leftover|drop|remainder");
     /** A small field with its name above. */
     private static final int ROW = 33;
     private static final int NAME = 11;
@@ -116,8 +113,8 @@ final class Loose {
         }
 
         List<String> used = keys.stream().filter(this::isSlots).toList();
-        List<String> in = used.stream().filter(k -> !MADE.matcher(k).find()).toList();
-        List<String> out = used.stream().filter(k -> MADE.matcher(k).find()).toList();
+        List<String> in = used.stream().filter(k -> !Shape.MADE.matcher(k).find()).toList();
+        List<String> out = used.stream().filter(k -> Shape.MADE.matcher(k).find()).toList();
         int width = this.screen.width();
         if (!used.isEmpty()) {
             int index = this.screen.drawings.size();

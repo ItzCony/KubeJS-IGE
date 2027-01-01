@@ -35,7 +35,7 @@ class ChoiceModal extends Modal {
     protected void init() {
         boolean search = this.choices.size() > 20;
         int wide = Math.min(420, this.width - 16);
-        int columns = Math.max(1, (wide - 20) / 125);
+        int columns = Math.max(1, (wide - 20) / this.column());
         this.middle(wide, HEAD + (search ? 24 : 0) + (this.choices.size() + columns - 1) / columns * ROW + 12 + this.foot());
         int y = this.top + HEAD;
         if (search) {
@@ -53,6 +53,11 @@ class ChoiceModal extends Modal {
             y += 24;
         }
         this.addRenderableWidget(new Rows(this.left + 10, y, this.panelWidth - 16, this.top + this.panelHeight - 8 - this.foot() - y, columns));
+    }
+
+    /** The least width of a column. */
+    protected int column() {
+        return 125;
     }
 
     /** Room under the choices. */

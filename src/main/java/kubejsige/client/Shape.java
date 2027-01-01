@@ -4,12 +4,14 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.StreamSupport;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
@@ -22,7 +24,10 @@ import org.jetbrains.annotations.Nullable;
  * in the same form: {@code "a:b"}, {@code {"item": "a:b"}}, {@code {"id": "a:b", "count": 2}},
  * {@code {"tag": "a:b", "amount": 90}} and the like. What stands beside the name is kept.
  */
-final class Shape {
+public final class Shape {
+    /** Fields with what the recipe makes. */
+    static final Pattern MADE = Pattern.compile("result|output|product|leftover|drop|remainder");
+
     enum Is { ITEM, FLUID }
 
     /** The keys under which an object names its item or fluid. */
@@ -208,6 +213,25 @@ final class Shape {
         }
         return tag ? StreamSupport.stream(registry.getTagOrEmpty(TagKey.create(registry.key(), id)).spliterator(), false).map(Holder::value).toList()
             : registry.getOptional(id).stream().toList();
+    }
+
+    /** Whether the item is among what the recipe says it makes, however deep. */
+    public static boolean makes(JsonElement recipe, Item item) {
+        if (recipe.isJsonArray()) {
+            return recipe.getAsJsonArray().asList().stream().anyMatch(e -> makes(e, item));
+        }
+        return recipe.isJsonObject() && recipe.getAsJsonObject().entrySet().stream().anyMatch(e ->
+                MADE.matcher(e.getKey()).find() ? contains(e.getKey(), e.getValue(), item) : makes(e.getValue(), item));
+    }
+
+    private static boolean contains(String key, JsonElement value, Item item) {
+        if (value.isJsonArray()) {
+            return value.getAsJsonArray().asList().stream().anyMatch(e -> contains(key, e, item));
+        }
+        if (of(key, value) == Is.ITEM) {
+            return items(value).stream().anyMatch(stack -> stack.is(item));
+        }
+        return value.isJsonObject() && value.getAsJsonObject().entrySet().stream().anyMatch(e -> contains(e.getKey(), e.getValue(), item));
     }
 
     private Shape() {}

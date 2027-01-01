@@ -2,6 +2,7 @@ package kubejsige;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -12,11 +13,13 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import kubejsige.Script.Change;
 import kubejsige.client.Grid;
+import kubejsige.client.Shape;
 
 @GameTestHolder(KubeJsIge.MODID)
 @PrefixGameTestTemplate(false)
@@ -137,6 +140,19 @@ public final class EditorTests {
         JsonElement[] again = Grid.read(loose, 3);
         helper.assertTrue(loose.getAsJsonArray("ingredients").size() == 2 && again.length == 9 && again[0].equals(cells[1]) && again[1].equals(cells[0]),
                 "a list has no gaps");
+        helper.succeed();
+    }
+
+    /** What a recipe makes is found however it is written, and what it takes is not. */
+    @GameTest(template = "empty")
+    public static void findsWhatIsMade(GameTestHelper helper) {
+        for (String json : List.of("{'output':{'id':'minecraft:stick','count':2},'inputs':[{'item':'minecraft:dirt'}]}",
+                "{'outputs':[{'item':{'id':'minecraft:stick'},'chance':0.5}],'input':'minecraft:dirt'}",
+                "{'data':{'result':'minecraft:stick','ingredients':['minecraft:dirt']}}",
+                "{'output':{'raw:itemstack':'minecraft:stick'},'top':{'raw:item':'minecraft:dirt'}}")) {
+            helper.assertTrue(Shape.makes(JsonParser.parseString(json), Items.STICK), "makes a stick: " + json);
+            helper.assertFalse(Shape.makes(JsonParser.parseString(json), Items.DIRT), "takes dirt: " + json);
+        }
         helper.succeed();
     }
 }

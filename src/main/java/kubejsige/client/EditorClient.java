@@ -15,16 +15,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 import kubejsige.KubeJsIge;
 import kubejsige.Net;
 import kubejsige.Net.Action;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -36,6 +41,8 @@ import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.settings.IKeyConflictContext;
+import net.neoforged.neoforge.client.settings.KeyModifier;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
@@ -44,6 +51,22 @@ import org.lwjgl.glfw.GLFW;
 @EventBusSubscriber(modid = KubeJsIge.MODID, value = Dist.CLIENT)
 public final class EditorClient {
     static final KeyMapping OPEN = new KeyMapping("key.kubejsige.open", InputConstants.KEY_F9, "key.categories.misc");
+    /** Active only over an item, so that with an empty hand Ctrl and the wheel still copy a block with its contents. */
+    private static final KeyMapping OPEN_ITEM = new KeyMapping("key.kubejsige.open_item", new IKeyConflictContext() {
+        @Override
+        public boolean isActive() {
+            return !pointed().isEmpty();
+        }
+
+        @Override
+        public boolean conflicts(IKeyConflictContext other) {
+            return other == this;
+        }
+    }, KeyModifier.CONTROL, InputConstants.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_MIDDLE, "key.categories.misc");
+    /** The item under the mouse in the lists of JEI, when it is there. */
+    static Supplier<ItemStack> inJei = () -> ItemStack.EMPTY;
+    /** The item whose recipe opens once the changes are known. */
+    private static ItemStack wanted = ItemStack.EMPTY;
     static Map<ResourceLocation, Net.Row> changes = new LinkedHashMap<>();
     /** The items JEI does not list. */
     static Set<ResourceLocation> hidden = Set.of();
@@ -66,6 +89,7 @@ public final class EditorClient {
     @SubscribeEvent
     static void onKeys(RegisterKeyMappingsEvent event) {
         event.register(OPEN);
+        event.register(OPEN_ITEM);
     }
 
     @SubscribeEvent
@@ -80,6 +104,9 @@ public final class EditorClient {
     static void onTick(ClientTickEvent.Post event) {
         while (OPEN.consumeClick()) {
             open();
+        }
+        while (OPEN_ITEM.consumeClick()) {
+            open(pointed());
         }
     }
 
@@ -110,6 +137,11 @@ public final class EditorClient {
     }
 
     static void open() {
+        open(ItemStack.EMPTY);
+    }
+
+    /** @param item what to open the recipe of, as soon as the server has told the changes; nothing for the list alone */
+    private static void open(ItemStack item) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) {
             return;
@@ -118,8 +150,47 @@ public final class EditorClient {
             mc.player.displayClientMessage(Component.translatable("kubejsige.no_permission"), true);
             return;
         }
+        if (mc.screen != null) {
+            mc.player.closeContainer();
+        }
+        wanted = item.copy();
         mc.setScreen(new ListScreen());
         send(Action.LIST, Net.NONE, "");
+    }
+
+    /** The item under the mouse, in JEI or in an inventory, or the one in the hand. Nothing for who may not edit. */
+    private static ItemStack pointed() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.screen instanceof EditorScreen || !mc.player.hasPermissions(Commands.LEVEL_GAMEMASTERS)) {
+            return ItemStack.EMPTY;
+        }
+        if (mc.screen == null) {
+            return mc.player.getMainHandItem();
+        }
+        ItemStack listed = inJei.get();
+        if (!listed.isEmpty()) {
+            return listed;
+        }
+        Slot slot = mc.screen instanceof AbstractContainerScreen<?> screen ? screen.getSlotUnderMouse() : null;
+        return slot == null ? ItemStack.EMPTY : slot.getItem();
+    }
+
+    /** In a screen the game does not count the presses of keys. Comes before JEI and the screen. */
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    static void onItemClicked(ScreenEvent.MouseButtonPressed.Pre event) {
+        if (OPEN_ITEM.isActiveAndMatches(InputConstants.Type.MOUSE.getOrCreate(event.getButton()))) {
+            open(pointed());
+            event.setCanceled(true);
+        }
+    }
+
+    /** The same when the player has put it on the keyboard; what is typed into a field does not get here. */
+    @SubscribeEvent
+    static void onItemKey(ScreenEvent.KeyPressed.Post event) {
+        if (OPEN_ITEM.isActiveAndMatches(InputConstants.getKey(event.getKeyCode(), event.getScanCode()))) {
+            open(pointed());
+            event.setCanceled(true);
+        }
     }
 
     static void send(Action action, ResourceLocation id, String json) {
@@ -149,7 +220,11 @@ public final class EditorClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen instanceof ListScreen list) {
             list.refresh();
-            if (applied) {
+            if (!wanted.isEmpty()) {
+                ItemStack item = wanted;
+                wanted = ItemStack.EMPTY;
+                list.find(item);
+            } else if (applied) {
                 // KubeJS has rules of its own, so what the game can read may still be refused
                 List<String> refused = changes.values().stream().filter(row -> row.state() != Net.State.DISABLED
                         && mc.level.getRecipeManager().byKey(row.id()).isEmpty()).map(row -> row.id().toString()).toList();

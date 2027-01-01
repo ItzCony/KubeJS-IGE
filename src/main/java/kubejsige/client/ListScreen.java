@@ -30,6 +30,7 @@ import org.jetbrains.annotations.Nullable;
 import kubejsige.Net.Action;
 import kubejsige.Net.State;
 import kubejsige.Net;
+import kubejsige.ServerSide;
 import kubejsige.client.ChoiceModal.Choice;
 import kubejsige.client.Ui.Icon;
 import kubejsige.client.UiButton.Style;
@@ -248,6 +249,44 @@ final class ListScreen extends EditorScreen {
             tagsOf(recipe);
         } else if (!isItem(recipe)) {
             EditorClient.edit(recipe.id(), false);
+        }
+    }
+
+    /** Opens the recipe of the item, or asks which one when there are more. */
+    void find(ItemStack item) {
+        List<Shown> all = this.recipes.values().stream().flatMap(List::stream).filter(r -> this.makes(r, item)).toList();
+        // trims of armor and the like make the item changed: they count only for an item changed in the same way
+        List<Shown> same = all.stream().filter(r -> !r.icon().is(item.getItem()) || r.icon().isComponentsPatchEmpty()
+                || ItemStack.isSameItemSameComponents(r.icon(), item)).toList();
+        List<Shown> found = same.isEmpty() ? all : same;
+        if (found.isEmpty()) {
+            this.fail(Component.translatable("kubejsige.no_recipe", item.getHoverName()));
+        } else if (found.size() == 1) {
+            this.open(found.getFirst());
+        } else {
+            new ChoiceModal(Component.translatable("kubejsige.choose_recipe", item.getHoverName()), found.stream().map(r -> new Choice(
+                    r.state() == State.DISABLED ? Schema.name(r.type()).copy().withStyle(ChatFormatting.STRIKETHROUGH) : Schema.name(r.type()),
+                    Component.literal(r.id().toString()), (g, x, y) -> g.renderItem(Schema.icon(r.type()), x, y), () -> false,
+                    () -> this.open(r))).toList(), false) {
+                @Override
+                protected int column() {
+                    return 400; // the names of the recipes are long, and they are all that tells them apart
+                }
+            }.open();
+        }
+    }
+
+    /** Many mods do not tell the game what a recipe makes; then it is looked for in what the recipe writes. */
+    private boolean makes(Shown recipe, ItemStack item) {
+        // shortcut: of a recipe that tells only its first product the others are not found, read all recipes when it matters
+        var holder = this.minecraft.level.getRecipeManager().byKey(recipe.id());
+        if (holder.isEmpty() || this.makesItem(recipe.id())) {
+            return recipe.icon().is(item.getItem());
+        }
+        try {
+            return Shape.makes(ServerSide.encode(this.minecraft.level.registryAccess(), holder.get().value()), item.getItem());
+        } catch (RuntimeException e) {
+            return false; // it cannot be written, so it cannot be edited either
         }
     }
 

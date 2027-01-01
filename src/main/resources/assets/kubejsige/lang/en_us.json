@@ -1,5 +1,6 @@
 {
   "key.kubejsige.open": "Open the recipe editor",
+  "key.kubejsige.open_item": "Open the recipe of an item",
   "kubejsige.title": "KubeJS IGE",
   "kubejsige.no_permission": "Only operators may edit recipes",
   "kubejsige.search": "Search…",
@@ -70,6 +71,8 @@
   "kubejsige.type.minecraft.smithing_transform": "Smithing",
   "kubejsige.missing": "Still missing: %s",
   "kubejsige.counts": "Recipes: %s · Changes: %s",
+  "kubejsige.choose_recipe": "Recipes for %s",
+  "kubejsige.no_recipe": "No recipe makes %s",
   "kubejsige.choose_type": "Where will it be made?",
   "kubejsige.search_recipes": "Name, result or @mod",
   "kubejsige.types": "Types",

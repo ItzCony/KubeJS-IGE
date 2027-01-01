@@ -1,5 +1,6 @@
 {
   "key.kubejsige.open": "Otevřít editor receptů",
+  "key.kubejsige.open_item": "Otevřít recept předmětu",
   "kubejsige.title": "KubeJS IGE",
   "kubejsige.no_permission": "Recepty smí upravovat jen operátor",
   "kubejsige.search": "Hledat…",
@@ -70,6 +71,8 @@
   "kubejsige.type.minecraft.smithing_transform": "Kovářský stůl",
   "kubejsige.missing": "Ještě chybí: %s",
   "kubejsige.counts": "Recepty: %s · Změny: %s",
+  "kubejsige.choose_recipe": "Recepty: %s",
+  "kubejsige.no_recipe": "Žádný recept nevyrábí: %s",
   "kubejsige.choose_type": "Kde se bude vyrábět?",
   "kubejsige.search_recipes": "Název, výsledek nebo @mód",
   "kubejsige.types": "Typy",

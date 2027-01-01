@@ -25,6 +25,8 @@
 
 Find a recipe, drag an ingredient over the slots, pick another one, save, apply.
 
+Or hold an item and press the mouse wheel with `Ctrl`: its recipe opens at once.
+
 ![Searching for the piston, changing its recipe and loading it into the game](docs/images/edit.gif)
 
 ## Every mod, not only crafting tables
@@ -90,6 +92,7 @@ Pick a preset, mix a color by red, green and blue, or use a picture of your own.
 | | |
 |---|---|
 | **Open** | `F9` or `/ige`, only for operators |
+| **Open the recipe of an item** | `Ctrl` + press the mouse wheel, with the item in hand or under the mouse |
 | **Save** | `Ctrl` + `S` |
 | **Back** | `Esc` or the side button of the mouse |
 | **Clear a slot or the search** | right click |
