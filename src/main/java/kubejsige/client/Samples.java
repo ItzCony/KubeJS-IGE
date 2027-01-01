@@ -3,6 +3,7 @@ package kubejsige.client;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.JsonOps;
 import java.util.HashMap;
@@ -19,6 +20,7 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import org.jetbrains.annotations.Nullable;
+import kubejsige.Models;
 
 /** What the recipes of one type have in their fields. A field is known by its path: {@code outputs[].chance}. */
 final class Samples {
@@ -39,6 +41,11 @@ final class Samples {
         RecipeManager recipes = server != null ? server.getRecipeManager() : Minecraft.getInstance().level.getRecipeManager();
         this.ops = (server != null ? server.registryAccess() : Minecraft.getInstance().level.registryAccess()).createSerializationContext(JsonOps.INSTANCE);
         recipes.getRecipes().stream().map(RecipeHolder::value).filter(r -> r.getSerializer() == serializer).limit(MOST).forEach(this::read);
+        if (Models.types().contains(type)) { // also for the first model
+            this.read(".fabricator_drops", JsonParser.parseString("[{\"id\": \"minecraft:stone\", \"count\": 1}]"));
+            this.read(".variants", JsonParser.parseString("[\"minecraft:stone\"]"));
+        }
+        EditorClient.models.values().stream().filter(json -> json.get("type").getAsString().equals(type)).forEach(json -> this.read("", json));
     }
 
     private void read(Recipe<?> recipe) {

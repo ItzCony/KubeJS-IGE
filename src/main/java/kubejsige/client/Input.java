@@ -1,8 +1,11 @@
 package kubejsige.client;
 
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import kubejsige.client.Ui.Icon;
@@ -27,6 +30,26 @@ class Input extends EditBox {
             this.before = 19;
             this.after = 18;
         }
+    }
+
+    /** A field for a color. */
+    static Input hex(IntSupplier color, IntConsumer set) {
+        Input hex = new Input(null, 58, Component.translatable("kubejsige.hex"));
+        hex.setTooltip(Tooltip.create(hex.getMessage()));
+        hex.setMaxLength(7);
+        hex.setFilter(text -> text.matches("#?[0-9a-fA-F]{0,6}"));
+        hex.setValue(hex(color.getAsInt()));
+        hex.setResponder(text -> {
+            String digits = text.replace("#", "");
+            if (digits.length() == 6 && Integer.parseInt(digits, 16) != (color.getAsInt() & 0xFFFFFF)) {
+                set.accept(Integer.parseInt(digits, 16));
+            }
+        });
+        return hex;
+    }
+
+    static String hex(int color) {
+        return String.format("#%06X", color & 0xFFFFFF);
     }
 
     Input at(int x, int y) {

@@ -61,6 +61,16 @@ the window. The corner of the table chooses which of them makes the recipe; a sm
 JEI, and empty edges are left out of the script. A new recipe starts with an empty Extreme Crafting Table. Patterns
 bigger than 3×3 of other mods get the 9×9 grid too.
 
+The data models of Hostile Neural Networks are files of a datapack and no recipes, but the editor treats them as such.
+They are under the mod, one for each mob: what the loot fabricator makes, what the simulation gives and takes, and the
+data for each tier. `Ctrl` and the wheel open the model that is in the hand, or that makes the item. *New model* asks for a mob
+that has no model yet and fills in the rest as most models of the mod have it; only the loot is missing. The game then
+treats it as any other: use a model framework on the mob. Blocks can have models too, also when those of the mod are
+turned off in its settings. A mob can have only one model, so a copy needs another mob. Loot of mods that are not there has no slot, and stays in the file. A placed
+fabricator remembers the number of the chosen loot, so add new loot at the end, or choose again in the fabricator.
+
+A color written as `#RRGGBB` has sliders for red, green and blue, in recipes of all mods.
+
 Recipes that are only code, as the dyeing of armor, have nothing to edit, but they can be disabled.
 
 ## The script

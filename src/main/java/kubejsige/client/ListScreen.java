@@ -1,5 +1,6 @@
 package kubejsige.client;
 
+import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -25,6 +26,7 @@ import net.minecraft.world.item.crafting.CustomRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.ItemLike;
 import org.jetbrains.annotations.Nullable;
+import kubejsige.Models;
 import kubejsige.Net.Action;
 import kubejsige.Net.State;
 import kubejsige.Net;
@@ -175,7 +177,7 @@ final class ListScreen extends EditorScreen {
     /** Recipes of a type the editor does not know start as a copy of another one. */
     private boolean canCreate(String type) {
         Schema schema = Schema.TYPES.get(type);
-        return schema != null ? !schema.fields().isEmpty() : !type.contains("crafting_special_") && !type.equals(ServerSide.OTHER_SCRIPT) && this.recipes.getOrDefault(type, List.of()).stream().findFirst()
+        return schema != null ? !schema.fields().isEmpty() : Models.types().contains(type) || !type.contains("crafting_special_") && !type.equals(ServerSide.OTHER_SCRIPT) && this.recipes.getOrDefault(type, List.of()).stream().findFirst()
                 // one that is disabled is not in the game, and can be copied as well
                 .filter(r -> !(this.minecraft.level.getRecipeManager().byKey(r.id()).map(h -> (Object) h.value()).orElse(null) instanceof CustomRecipe)).isPresent();
     }
@@ -185,6 +187,8 @@ final class ListScreen extends EditorScreen {
             this.minecraft.setScreen(new EditScreen(null, Schema.fresh(type)));
         } else if (Grid.AVARITIA.containsKey(type)) {
             this.minecraft.setScreen(new EditScreen(null, Grid.fresh(type)));
+        } else if (Models.types().contains(type)) {
+            Mobs.choose(!type.equals(Models.MOBS), null, null, of -> this.minecraft.setScreen(new EditScreen(null, Mobs.fresh(type, of))));
         } else {
             EditorClient.edit(this.recipes.get(type).getFirst().id(), true);
         }
@@ -203,11 +207,11 @@ final class ListScreen extends EditorScreen {
             deeds.add(new Deed(Icon.COPY, "copy", () -> EditorClient.edit(recipe.id(), true)));
             deeds.add(new Deed(Icon.EXPORT, "export", () -> EditorClient.export(recipe.id())));
         }
-        if (isItem(recipe) || !recipe.icon().isEmpty()) {
+        if (isItem(recipe) || hasItem(recipe)) {
             boolean hidden = EditorClient.hidden.contains(item(recipe));
             deeds.add(new Deed(hidden ? Icon.EYE : Icon.EYE_OFF, hidden ? "show" : "hide", () -> EditorClient.send(hidden ? Action.SHOW : Action.HIDE, item(recipe), "")));
         }
-        if (isItem(recipe) || isBlock(recipe) || !recipe.icon().isEmpty()) {
+        if (isItem(recipe) || isBlock(recipe) || hasItem(recipe)) {
             deeds.add(recipe.type().equals(TAGS) || isBlock(recipe) ? 0 : deeds.size(), new Deed(Icon.TAG, "tag", () -> tagsOf(recipe)));
         }
         return deeds;
@@ -237,6 +241,11 @@ final class ListScreen extends EditorScreen {
     /** Whether the card is of an item, not of a recipe. */
     private static boolean isItem(Shown card) {
         return card.type().equals(HIDDEN) || card.type().equals(TAGS);
+    }
+
+    /** All data models share one item, so nothing is done with it from the card of one. */
+    private static boolean hasItem(Shown recipe) {
+        return !recipe.icon().isEmpty() && !Models.is(recipe.id());
     }
 
     private static void tagsOf(Shown card) {
@@ -281,6 +290,10 @@ final class ListScreen extends EditorScreen {
 
     /** Many mods do not tell the game what a recipe makes; then it is looked for in what the recipe writes. */
     private boolean makes(Shown recipe, ItemStack item) {
+        if (Models.is(recipe.id())) {
+            JsonObject json = EditorClient.models.get(recipe.id());
+            return Models.isOf(recipe.icon(), item) || json != null && Shape.makes(json, item.getItem());
+        }
         // shortcut: of a recipe that tells only its first product the others are not found, read all recipes when it matters
         var holder = this.minecraft.level.getRecipeManager().byKey(recipe.id());
         if (holder.isEmpty() || this.makesItem(recipe.id())) {
@@ -314,7 +327,7 @@ final class ListScreen extends EditorScreen {
             }
         } else if (recipe.state() == State.DISABLED) {
             EditorClient.send(Action.RESTORE, recipe.id(), "");
-            if (Backdrop.HIDE_WITH_RECIPE.get() && !recipe.icon().isEmpty() && EditorClient.hidden.contains(item(recipe))) {
+            if (Backdrop.HIDE_WITH_RECIPE.get() && hasItem(recipe) && EditorClient.hidden.contains(item(recipe))) {
                 EditorClient.send(Action.SHOW, item(recipe), "");
             }
         } else { // what was made is lost
@@ -340,6 +353,14 @@ final class ListScreen extends EditorScreen {
                 found.computeIfAbsent(type.toString(), t -> new TreeMap<>()).put(holder.id(), new Shown(holder.id(), type.toString(), icon, null));
             }
         }
+        for (String type : Models.types()) { // also when there is none of it
+            Schema.ICONS.putIfAbsent(type, Ui.stack("hostilenetworks:loot_fabricator"));
+            found.put(type, new TreeMap<>());
+        }
+        EditorClient.models.forEach((id, json) -> {
+            String type = json.get("type").getAsString();
+            found.computeIfAbsent(type, t -> new TreeMap<>()).put(id, new Shown(id, type, Models.icon(id, json, this.minecraft.level.registryAccess()), null));
+        });
         for (Net.Row row : EditorClient.changes.values()) {
             found.values().forEach(rows -> rows.remove(row.id())); // the type can have changed too
             found.computeIfAbsent(row.type(), t -> new TreeMap<>()).put(row.id(), new Shown(row.id(), row.type(), row.icon(), row.state()));
@@ -396,6 +417,8 @@ final class ListScreen extends EditorScreen {
                 items(EditorClient.tags(true).keySet(), BLOCK_TAGS, BuiltInRegistries.BLOCK).stream()).toList();
         this.rows.add(new Row(HIDDEN, Component.translatable("kubejsige.hidden"), Ui.stack("minecraft:ender_eye"), hidden.size()));
         this.rows.add(new Row(TAGS, Component.translatable("kubejsige.changed_tags"), Ui.stack("minecraft:name_tag"), tagged.size()));
+        boolean models = Models.types().stream().anyMatch(t -> type.equals(t) || type.equals(Schema.modOf(t) + ":"));
+        this.create.setMessage(Component.translatable(models ? "kubejsige.create_model" : "kubejsige.create"));
         this.create.visible = !type.equals(HIDDEN) && !type.equals(TAGS);
         this.tag.visible = type.equals(TAGS);
         this.blockTag.visible = this.tag.visible;

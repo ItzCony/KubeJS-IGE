@@ -64,18 +64,29 @@ public final class ServerSide {
             Script.Content script = Script.read();
             Map<ResourceLocation, Change> changes = script.changes();
             switch (request.action()) {
-                case LIST -> {}
+                case LIST -> PacketDistributor.sendToPlayer(player, new Net.ModelList(
+                        Models.all(server).entrySet().stream().map(e -> new Net.RecipeJson(e.getKey(), e.getValue().toString())).toList()));
                 case GET -> {
                     PacketDistributor.sendToPlayer(player, new Net.RecipeJson(request.id(), json(server, changes, request.id()).toString()));
                     return;
                 }
                 case SAVE -> {
                     JsonObject json = JsonParser.parseString(request.json()).getAsJsonObject();
-                    parse(server.registryAccess(), json);
+                    if (Models.is(request.id())) {
+                        Models.check(server, changes, request.id(), json);
+                    } else {
+                        parse(server.registryAccess(), json);
+                    }
                     change(script, request.id(), new Change(replaces(server, changes, request.id()), json));
                 }
                 case DISABLE -> change(script, request.id(), replaces(server, changes, request.id()) ? new Change(true, null) : null);
-                case RESTORE -> change(script, request.id(), null);
+                case RESTORE -> {
+                    Change old = changes.get(request.id());
+                    if (Models.is(request.id()) && old != null && old.replaces() && old.json() == null) {
+                        Models.checkAlone(server, changes, request.id(), json(server, changes, request.id()));
+                    }
+                    change(script, request.id(), null);
+                }
                 case HIDE -> {
                     script.hidden().add(request.id());
                     write(script);
@@ -154,9 +165,9 @@ public final class ServerSide {
     }
 
     /** Whether there is such a recipe without the script. */
-    private static boolean replaces(MinecraftServer server, Map<ResourceLocation, Change> changes, ResourceLocation id) {
+    private static boolean replaces(MinecraftServer server, Map<ResourceLocation, Change> changes, ResourceLocation id) throws IOException {
         Change old = changes.get(id);
-        return old != null ? old.replaces() : file(server, id).isPresent() || server.getRecipeManager().byKey(id).isPresent();
+        return old != null ? old.replaces() : Models.is(id) ? Models.file(server, id).isPresent() : file(server, id).isPresent() || server.getRecipeManager().byKey(id).isPresent();
     }
 
     private static Optional<Resource> file(MinecraftServer server, ResourceLocation id) {
@@ -168,6 +179,9 @@ public final class ServerSide {
         Change change = changes.get(id);
         if (change != null && change.json() != null) {
             return change.json();
+        }
+        if (Models.is(id)) {
+            return Models.file(server, id).orElseThrow(() -> new IOException("There is no data model " + id));
         }
         var live = server.getRecipeManager().byKey(id);
         if (live.isPresent()) {
@@ -200,7 +214,7 @@ public final class ServerSide {
             try {
                 JsonObject json = json(server, changes, id);
                 type = GsonHelper.getAsString(json, "type");
-                icon = icon(parse(server.registryAccess(), json), server.registryAccess());
+                icon = Models.is(id) ? Models.icon(id, json, server.registryAccess()) : icon(parse(server.registryAccess(), json), server.registryAccess());
             } catch (IOException | RuntimeException e) {
                 KubeJsIge.LOGGER.debug("Changed recipe {} cannot be shown: {}", id, e.getMessage());
             }
@@ -213,13 +227,17 @@ public final class ServerSide {
     /** Whether the game has something else than the script says: KubeJS refused it, or a mod adds the recipe after KubeJS. */
     private static boolean isClash(MinecraftServer server, ResourceLocation id, Change change) {
         var live = server.getRecipeManager().byKey(id);
-        if (change.json() == null || live.isEmpty()) {
-            return live.isPresent() == (change.json() == null);
+        boolean there = Models.is(id) ? Models.isLoaded(id) : live.isPresent();
+        if (change.json() == null || !there) {
+            return there == (change.json() == null);
         }
         try {
+            if (Models.is(id)) {
+                return !Models.file(server, id).equals(Optional.of(change.json()));
+            }
             var registries = server.registryAccess();
             return !encode(registries, live.get().value()).equals(encode(registries, parse(registries, change.json())));
-        } catch (RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return false; // a mod that cannot write its recipe, so there is nothing to compare
         }
     }

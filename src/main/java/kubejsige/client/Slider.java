@@ -1,34 +1,46 @@
 package kubejsige.client;
 
+import java.util.List;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import net.neoforged.neoforge.common.ModConfigSpec;
 
-/** A number of the settings, with its name above. */
+/** A number, with its name above. */
 final class Slider extends AbstractSliderButton {
     private final String name;
-    private final ModConfigSpec.IntValue setting;
+    private final IntSupplier now;
+    private final IntConsumer set;
     private final int min;
     private final int max;
     private final int color;
-    private final Runnable changed;
 
     /** @param name the key of a text that takes the number */
-    Slider(int x, int y, int width, String name, ModConfigSpec.IntValue setting, int min, int max, int color, Runnable changed) {
+    Slider(int x, int y, int width, String name, IntSupplier now, IntConsumer set, int min, int max, int color) {
         super(x, y, width, 26, Component.empty(), 0.0);
         this.name = name;
-        this.setting = setting;
+        this.now = now;
+        this.set = set;
         this.min = min;
         this.max = max;
         this.color = color;
-        this.changed = changed;
         this.read();
     }
 
+    /** The red, the green and the blue part of a color. */
+    static List<Slider> rgb(int width, IntSupplier color, IntConsumer set) {
+        return List.of(part(width, "kubejsige.red", 16, 0xFFE5484D, color, set), part(width, "kubejsige.green", 8, 0xFF3FB868, color, set),
+                part(width, "kubejsige.blue", 0, 0xFF4C86F0, color, set));
+    }
+
+    private static Slider part(int width, String name, int shift, int tint, IntSupplier color, IntConsumer set) {
+        return new Slider(0, 0, width, name, () -> color.getAsInt() >> shift & 255, part -> set.accept(color.getAsInt() & ~(255 << shift) | part << shift), 0, 255, tint);
+    }
+
     private void read() {
-        this.value = (this.setting.get() - this.min) / (double) (this.max - this.min);
+        this.value = (this.now.getAsInt() - this.min) / (double) (this.max - this.min);
         this.updateMessage();
     }
 
@@ -43,13 +55,12 @@ final class Slider extends AbstractSliderButton {
 
     @Override
     protected void applyValue() {
-        this.setting.set(this.number());
-        this.changed.run();
+        this.set.accept(this.number());
     }
 
     @Override
     public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        if (this.number() != this.setting.get()) { // it was typed
+        if (this.number() != this.now.getAsInt()) { // it was typed
             this.read();
         }
         boolean hot = this.isHoveredOrFocused();

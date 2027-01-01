@@ -92,6 +92,17 @@ public final class Net {
         }
     }
 
+    /** The data models in the game. The client has them too, but not as they are written. */
+    public record ModelList(List<RecipeJson> models) implements CustomPacketPayload {
+        static final Type<ModelList> TYPE = Net.type("models");
+        static final StreamCodec<RegistryFriendlyByteBuf, ModelList> CODEC = StreamCodec.composite(RecipeJson.CODEC.apply(ByteBufCodecs.list()), ModelList::models, ModelList::new);
+
+        @Override
+        public Type<ModelList> type() {
+            return TYPE;
+        }
+    }
+
     /** @param file empty when only the names of all scripts are wanted */
     public record ScriptText(String file, String text, List<String> files) implements CustomPacketPayload {
         /** shortcut: longer scripts are cut, send them in parts when somebody has one. */
@@ -118,10 +129,11 @@ public final class Net {
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("5");
+        PayloadRegistrar registrar = event.registrar("6");
         registrar.playToServer(Request.TYPE, Request.CODEC, ServerSide::handle);
         registrar.playToClient(Changes.TYPE, Changes.CODEC, (payload, context) -> EditorClient.changes(payload));
         registrar.playToClient(RecipeJson.TYPE, RecipeJson.CODEC, (payload, context) -> EditorClient.recipe(payload));
+        registrar.playToClient(ModelList.TYPE, ModelList.CODEC, (payload, context) -> EditorClient.models(payload));
         registrar.playToClient(ScriptText.TYPE, ScriptText.CODEC, (payload, context) -> EditorClient.script(payload));
         registrar.playToClient(Failure.TYPE, Failure.CODEC, (payload, context) -> EditorClient.failure(payload.text()));
     }

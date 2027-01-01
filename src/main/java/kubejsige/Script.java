@@ -45,6 +45,11 @@ public final class Script {
     /** The remove of the event above leaves in an item that is in the tag through another tag, and would also undo this. */
     private static final String REMOVE_TAGS = "\n// Takes %ss out of tags, also those that are there through another tag\nServerEvents.generateData('last', event => {\n";
     private static final Pattern REMOVED_TAG = Pattern.compile("^  event\\.json\\('([^':]+):tags/(item|block)/([^']+)', \\{ values: \\[], remove: \\['(.+)'] }\\)$", Pattern.MULTILINE);
+    private static final String MODELS = "\n// Data models of Hostile Neural Networks\nServerEvents.generateData('last', event => {\n";
+    private static final String MODEL_OFF = "{ 'neoforge:conditions': [{ type: 'neoforge:false' }] }";
+    /** The note behind a model tells that there is none without the script. */
+    private static final String MODEL_NEW = " // new";
+    private static final Pattern MODEL = Pattern.compile("^  event\\.json\\('([^':]+:data_models/[^']+)', (?:\\{ '[^\n]*|(\\{$.*?^  }))\\)( // new)?$", Pattern.MULTILINE | Pattern.DOTALL);
     private static final Pattern STATEMENT = Pattern.compile(
             "^  event\\.(?:remove\\(\\{ id: '([^']+)' }\\)|custom\\((\\{.*?^  })\\)\\.id\\('([^']+)'\\))$", Pattern.MULTILINE | Pattern.DOTALL);
 
@@ -75,15 +80,21 @@ public final class Script {
 
     static String text(Content content) {
         StringBuilder out = new StringBuilder(HEAD);
-        if (content.changes().values().stream().anyMatch(Change::replaces)) {
+        StringBuilder models = new StringBuilder();
+        if (content.changes().entrySet().stream().anyMatch(e -> e.getValue().replaces() && !Models.is(e.getKey()))) {
             out.append(OTHERS);
         }
         content.changes().forEach((id, change) -> {
+            if (Models.is(id)) {
+                models.append("  event.json('").append(id).append("', ").append(change.json() == null ? MODEL_OFF : json(change)).append(")")
+                        .append(change.replaces() ? "" : MODEL_NEW).append("\n");
+                return;
+            }
             if (change.replaces()) {
                 out.append("  event.remove({ id: '").append(id).append("' })\n");
             }
             if (change.json() != null) {
-                out.append("  event.custom(").append(GSON.toJson(change.json()).replace("\n", "\n  ")).append(").id('").append(id).append("')\n");
+                out.append("  event.custom(").append(json(change)).append(").id('").append(id).append("')\n");
             }
         });
         out.append("})\n");
@@ -92,9 +103,16 @@ public final class Script {
             content.hidden().forEach(item -> out.append("  event.remove('").append(item).append("')\n"));
             out.append("})\n");
         }
+        if (!models.isEmpty()) {
+            out.append(MODELS).append(models).append("})\n");
+        }
         tags(out, "item", content.tags());
         tags(out, "block", content.blockTags());
         return out.toString();
+    }
+
+    private static String json(Change change) {
+        return GSON.toJson(change.json()).replace("\n", "\n  ");
     }
 
     private static void tags(StringBuilder out, String kind, Map<ResourceLocation, Map<ResourceLocation, Boolean>> all) {
@@ -145,6 +163,9 @@ public final class Script {
                 ResourceLocation id = ResourceLocation.parse(m.group(3));
                 changes.put(id, new Change(changes.containsKey(id), JsonParser.parseString(m.group(2)).getAsJsonObject()));
             }
+        }
+        for (Matcher m = MODEL.matcher(text); m.find();) {
+            changes.put(ResourceLocation.parse(m.group(1)), new Change(m.group(3) == null, m.group(2) == null ? null : JsonParser.parseString(m.group(2)).getAsJsonObject()));
         }
         return content;
     }

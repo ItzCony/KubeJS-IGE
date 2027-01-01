@@ -11,16 +11,20 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import kubejsige.Models;
 import kubejsige.client.ChoiceModal.Choice;
 import kubejsige.client.Schema.Field;
 import kubejsige.client.Schema.Kind;
 import kubejsige.client.Ui.Icon;
 import kubejsige.client.UiButton.Style;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
@@ -34,6 +38,8 @@ final class Loose {
     /** A small field with its name above. */
     private static final int ROW = 33;
     private static final int NAME = 11;
+    /** Fields that are only in the JSON. The conditions say which mod has to be there. */
+    private static final Set<String> HIDDEN = Set.of("type", "neoforge:conditions");
 
     final String type;
     private final EditScreen screen;
@@ -86,7 +92,7 @@ final class Loose {
     int draw(int y) {
         JsonObject recipe = this.screen.recipe;
         List<String> keys = new ArrayList<>(recipe.keySet());
-        keys.remove("type");
+        keys.removeAll(HIDDEN);
         Boolean shaped = Grid.AVARITIA.get(this.type);
         boolean list = shaped == Boolean.FALSE && (!recipe.has("ingredients") || recipe.get("ingredients").isJsonArray() && Grid.need(recipe) <= Grid.MOST);
         this.grid = list || Grid.fits(recipe) || !recipe.has("pattern") && (this.grid || shaped == Boolean.TRUE);
@@ -145,7 +151,7 @@ final class Loose {
         }
 
         List<String> rest = keys.stream().filter(k -> !used.contains(k)).toList();
-        List<String> more = this.samples.missing("", recipe).stream().filter(k -> !k.equals("type") && !drawn.contains(k)).toList();
+        List<String> more = this.samples.missing("", recipe).stream().filter(k -> !HIDDEN.contains(k) && !drawn.contains(k)).toList();
         if (!rest.isEmpty() || !more.isEmpty()) {
             int index = this.screen.drawings.size();
             Flow flow = new Flow(8, width - 8, y + 7);
@@ -164,12 +170,13 @@ final class Loose {
     private boolean isSlots(String key) {
         JsonElement value = this.screen.recipe.get(key);
         JsonElement example = value.isJsonArray() && value.getAsJsonArray().isEmpty() ? this.samples.example("." + key) : null;
-        return Shape.holds(key, example == null ? value : example);
+        return !this.isMob("." + key) && Shape.holds(key, example == null ? value : example);
     }
 
     private void fields(Flow flow, String path, JsonObject object, Collection<String> keys) {
         for (String key : keys) {
-            this.value(flow, path + "." + key, key, EditScreen.fieldName(key), object.get(key), now -> {
+            // the id here is of a thing, not of the recipe
+            this.value(flow, path + "." + key, key, EditScreen.fieldName(key.equals("id") ? "name" : key), object.get(key), now -> {
                 if (now == null) {
                     object.remove(key);
                 } else {
@@ -193,7 +200,7 @@ final class Loose {
             this.screen.layout();
         };
         Runnable remove = optional ? () -> replace.accept(null) : null;
-        Shape.Is is = Shape.of(key, value);
+        Shape.Is is = this.isMob(path) ? null : Shape.of(key, value); // some mobs have the name of an item
         if (is != null) {
             JsonObject object = value.isJsonObject() ? value.getAsJsonObject() : new JsonObject();
             List<String> more = this.samples.missing(path, object).stream().filter(k -> !Shape.isName(k)).toList();
@@ -212,7 +219,18 @@ final class Loose {
 
     private void primitive(Flow flow, String path, String key, Component name, JsonPrimitive value, Consumer<JsonElement> write, @Nullable Runnable remove) {
         int nameWidth = this.nameWidth(name, remove, List.of());
-        if (value.isBoolean()) {
+        if (this.isMob(path)) {
+            UiButton mob = new UiButton(Style.PLAIN, Icon.DOWN, Mobs.name(value.getAsString()), true, () -> this.chooseMob(chosen -> {
+                write.accept(chosen);
+                this.screen.layout();
+            }));
+            mob.setTooltip(Tooltip.create(Component.literal(value.getAsString())));
+            int x = flow.take(Math.max(nameWidth, mob.getWidth()));
+            this.name(key, name, x, flow.y, remove, null, path, List.of());
+            this.screen.place(mob, x, flow.y + NAME);
+        } else if (key.equals("name_color") || value.getAsString().matches("#[0-9a-fA-F]{6}")) {
+            this.color(flow, path, key, name, TextColor.parseColor(value.getAsString()).result().map(TextColor::getValue).orElse(0xFFFFFF), write, remove);
+        } else if (value.isBoolean()) {
             int width = Math.max(nameWidth, 60);
             int x = flow.take(width);
             this.name(key, name, x, flow.y, remove, null, path, List.of());
@@ -264,6 +282,40 @@ final class Loose {
         }
     }
 
+    private boolean isMob(String path) {
+        return this.type.equals(Models.MOBS) && (path.equals(".entity") || path.startsWith(".variants"));
+    }
+
+    private void chooseMob(Consumer<JsonElement> then) {
+        Mobs.choose(false, this.screen.id, this.screen.recipe, mob -> then.accept(new JsonPrimitive(mob)));
+    }
+
+    /** A sample of the color, how it is written and its three parts, which are below when there is no room beside. */
+    private void color(Flow flow, String path, String key, Component name, int was, Consumer<JsonElement> write, @Nullable Runnable remove) {
+        flow.end();
+        int y = flow.y;
+        this.name(key, name, flow.left, y, remove, null, path, List.of());
+        int[] color = {was};
+        IntConsumer set = now -> {
+            color[0] = now;
+            write.accept(new JsonPrimitive(Input.hex(now)));
+        };
+        this.screen.drawings.add((g, left, top, mouseX, mouseY) -> Ui.box(g, left + flow.left, top + y + NAME, 18, 18, 5, 0xFF000000 | color[0], Ui.LINE));
+        Input hex = Input.hex(() -> color[0], set);
+        this.screen.place(hex, flow.left + 22, y + NAME);
+        boolean beside = flow.room() >= 290;
+        int x = flow.left + (beside ? 22 + hex.getWidth() + 10 : 0);
+        int width = Math.min(130, (flow.right - x - 16) / 3);
+        for (Slider part : Slider.rgb(width, () -> color[0], now -> {
+            set.accept(now);
+            hex.setValue(Input.hex(now));
+        })) {
+            this.screen.place(part, x, beside ? y + 3 : y + ROW);
+            x += width + 8;
+        }
+        flow.y += beside ? ROW : 2 * ROW - 3;
+    }
+
     /** The choice of the table of Avaritia that makes the recipe. */
     private UiButton tables(String now, Consumer<JsonElement> write) {
         UiButton table = new Dropdown(this.screen, Component.literal(tableName(now)), true, () -> Grid.TABLES.stream().map(id -> this.word(id, tableName(id), id, now, chosen -> {
@@ -310,7 +362,7 @@ final class Loose {
         String inside = path + "[]";
         JsonElement form = array.isEmpty() ? this.samples.example(inside) : array.get(array.size() - 1).deepCopy();
         int y = flow.y + NAME;
-        if (form != null && Stream.concat(Stream.of(form), array.asList().stream()).allMatch(e -> Shape.of(key, e) != null && Shape.beside(e).isEmpty())) {
+        if (form != null && !this.isMob(path) && Stream.concat(Stream.of(form), array.asList().stream()).allMatch(e -> Shape.of(key, e) != null && Shape.beside(e).isEmpty())) {
             int columns = Math.max(1, flow.room() / 22);
             for (int i = 0; i <= array.size(); i++) {
                 int index = i;
@@ -340,7 +392,13 @@ final class Loose {
             }) + 3;
         }
         if (form != null) {
-            this.screen.place(new UiButton(Style.PLAIN, Icon.PLUS, Component.translatable("kubejsige.add"), true, () -> this.put(key, array, array.size(), form)), flow.left, y);
+            this.screen.place(new UiButton(Style.PLAIN, Icon.PLUS, Component.translatable("kubejsige.add"), true, () -> {
+                if (this.isMob(path)) {
+                    this.chooseMob(mob -> this.put(key, array, array.size(), mob));
+                } else {
+                    this.put(key, array, array.size(), form);
+                }
+            }), flow.left, y);
             y += 21;
         }
         flow.y = y + 2;

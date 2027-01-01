@@ -39,6 +39,9 @@ public final class EditorTests {
         JsonObject odd = new JsonObject();
         odd.addProperty("group", "a'b\"\\\n  }).id('thaumcraft:trap')\n\u2028</script>");
         changes.put(ResourceLocation.parse("kubejs:odd"), new Change(false, odd));
+        changes.put(ResourceLocation.parse("hostilenetworks:data_models/pig"), new Change(true, null));
+        changes.put(ResourceLocation.parse("hostilenetworks:data_models/thermal/blizz"), new Change(true, odd));
+        changes.put(ResourceLocation.parse("kubejs:data_models/blaze"), new Change(false, odd));
         helper.assertTrue(changes.size() > 300, "recipes: " + changes.size());
 
         Set<ResourceLocation> hidden = Set.of(ResourceLocation.parse("thaumcraft:alumentum"), ResourceLocation.parse("minecraft:stone"));
@@ -51,6 +54,7 @@ public final class EditorTests {
         helper.assertTrue(Script.parse(text).hidden().equals(hidden), "hidden items");
         helper.assertTrue(Script.parse(text).tags().equals(tags) && Script.parse(text).blockTags().equals(blockTags), "tags");
         Map<ResourceLocation, Change> read = Script.parse(text).changes();
+        changes.forEach((id, change) -> helper.assertTrue(!Models.is(id) || change.equals(read.get(id)), "data model " + id));
         helper.assertTrue(Script.text(Script.parse(text)).equals(text) && read.keySet().equals(changes.keySet()), "the script reads as it was written");
         read.forEach((id, change) -> {
             helper.assertTrue(change.replaces() == changes.get(id).replaces(), id + " replaces");

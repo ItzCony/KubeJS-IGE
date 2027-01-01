@@ -30,6 +30,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
+import kubejsige.Models;
 import kubejsige.Net;
 import kubejsige.client.ChoiceModal.Choice;
 import kubejsige.client.Schema.Field;
@@ -87,7 +88,7 @@ final class EditScreen extends EditorScreen {
 
     /** @param id null for a new recipe */
     EditScreen(@Nullable ResourceLocation id, JsonObject recipe) {
-        super(id == null ? Component.translatable("kubejsige.new") : Component.literal(id.toString()));
+        super(id == null ? Component.translatable(Models.types().contains(recipe.get("type").getAsString()) ? "kubejsige.create_model" : "kubejsige.new") : Component.literal(id.toString()));
         this.id = id;
         this.recipe = recipe;
         this.original = recipe.deepCopy();
@@ -191,8 +192,7 @@ final class EditScreen extends EditorScreen {
         }
         ResourceLocation id = this.id;
         if (id == null) {
-            String text = this.newId.trim();
-            id = ResourceLocation.tryParse(text.contains(":") ? text : "kubejs:" + text);
+            id = this.named();
             if (id == null || id.getPath().isEmpty()) {
                 this.fail(Component.translatable("kubejsige.bad_id"));
                 return;
@@ -210,19 +210,27 @@ final class EditScreen extends EditorScreen {
         EditorClient.send(Net.Action.SAVE, id, json); // the answer closes this screen, or says what is wrong
     }
 
+    /** The name that was typed, null when it cannot be one. */
+    @Nullable
+    private ResourceLocation named() {
+        String text = this.newId.trim();
+        ResourceLocation id = ResourceLocation.tryParse(text.contains(":") ? text : "kubejs:" + text);
+        return id == null ? null : Models.name(this.type(), id);
+    }
+
     private boolean used(ResourceLocation id) {
-        return EditorClient.changes.containsKey(id) || this.minecraft.level.getRecipeManager().byKey(id).isPresent();
+        return EditorClient.changes.containsKey(id) || EditorClient.models.containsKey(id) || this.minecraft.level.getRecipeManager().byKey(id).isPresent();
     }
 
     /** A free name after what the recipe makes, until one is typed. */
     private void propose() {
-        String of = Stream.of("result", "results", "output", "outputs", "item", "central").filter(this.recipe::has).flatMap(key -> Json.names(this.recipe.get(key)).stream()).filter(name -> name.contains(":")).findFirst().orElse(null);
+        String of = Stream.of("result", "results", "output", "outputs", "item", "central", "entity", "block").filter(this.recipe::has).flatMap(key -> Json.names(this.recipe.get(key)).stream()).filter(name -> name.contains(":")).findFirst().orElse(null);
         if (of == null) {
             return;
         }
         String name = "kubejs:" + of.split(" ")[0].replaceFirst("^#?[^:]*:", "");
         this.newId = name;
-        for (int i = 2; ResourceLocation.tryParse(this.newId) != null && this.used(ResourceLocation.parse(this.newId)); i++) {
+        for (int i = 2; this.named() != null && this.used(this.named()); i++) {
             this.newId = name + "_" + i;
         }
     }
@@ -482,7 +490,7 @@ final class EditScreen extends EditorScreen {
                 this.named = true;
             });
             this.card(0, y, 38, false);
-            this.label("id", 8, y + 5, this.width() - 16);
+            this.label(Models.types().contains(this.type()) ? "data_model" : "id", 8, y + 5, this.width() - 16);
             this.place(name, 8, y + 15);
             y += 38 + GAP;
         }

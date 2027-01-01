@@ -34,6 +34,11 @@ Or hold an item and press the mouse wheel with `Ctrl`: its recipe opens at once.
 Crafting, furnaces, stonecutter, smithing, Thaumcraft and the tables of Avaritia have layouts of their own. Recipes of all other mods are laid out
 by what is in them: items, tags and fluids get slots, the rest gets fields. What does not fit can be edited as JSON.
 
+The data models of Hostile Neural Networks are no recipes, but they are here as well: change what the loot fabricator
+makes of each mob, disable a model, or start a new one: choose a mob that has none, add its loot and mix the color.
+
+![A new data model of a mob with its loot and the color of its name](docs/images/model.png)
+
 | Ender IO: alloy smelting | Thaumcraft: arcane workbench |
 |:---:|:---:|
 | ![Alloy smelting with inputs, counts, energy and experience](docs/images/alloy.png) | ![An arcane recipe with crystals and research](docs/images/arcane.png) |
@@ -135,6 +140,7 @@ ServerEvents.recipes(event => {
   exception is the athanor of Neo Vitae, whose recipes without a chance output KubeJS refuses.
 - Recipes that a mod adds after KubeJS, as the singularities of Avaritia, stay as they are. The editor says so after Apply.
 - Recipes that are only code, as the dyeing of armor, can be disabled but not edited.
+- Of what mods keep outside of recipes, only the data models of Hostile Neural Networks can be edited.
 
 ## Building
 
