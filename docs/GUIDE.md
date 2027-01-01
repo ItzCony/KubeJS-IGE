@@ -65,8 +65,8 @@ The data models of Hostile Neural Networks are files of a datapack and no recipe
 They are under the mod, one for each mob: what the loot fabricator makes, what the simulation gives and takes, and the
 data for each tier. `Ctrl` and the wheel open the model that is in the hand, or that makes the item. *New model* asks for a mob
 that has no model yet and fills in the rest as most models of the mod have it; only the loot is missing. The game then
-treats it as any other: use a model framework on the mob. Blocks can have models too, also when those of the mod are
-turned off in its settings. A mob can have only one model, so a copy needs another mob.
+treats it as any other: use a model framework on the mob. A mob can have only one model, so a copy needs another mob.
+Models of blocks are not in the editor.
 
 *Display* shows the mob as it will be in a slot, with sliders for its size and its place. *Fit into the slot* sets them so
 that nothing of the mob is over the edges, also in the hand. New models of big mobs start that way.
@@ -77,6 +77,21 @@ fabricator remembers the number of the chosen loot, so add new loot at the end, 
 A color written as `#RRGGBB` has sliders for red, green and blue, in recipes of all mods.
 
 Recipes that are only code, as the dyeing of armor, have nothing to edit, but they can be disabled.
+
+## Drops of mobs
+
+*Mob drops* lists all mobs with what they drop, also those that drop nothing. Search finds a mob by its name or by a drop. `Ctrl` and the wheel on a
+spawn egg open the drops of that mob.
+
+- Each card is one drop. *Count* is a range: one number in it is chosen, and 0 or less is nothing. *Looting +* adds up to that many for each level.
+- *Chance %* is how often the card drops at all, and *Looting + %* is what each level adds to it.
+- *Or something else* makes the card choose one of more items. *Weight* tells how often it is which, with the share beside it. *Rolls* is how many
+  times the card chooses.
+- What has no field, such as *Cooked when on fire*, is named under the drop. The mouse over it shows its JSON, and the cross takes it away.
+- *Disable* makes a mob drop nothing, and *Restore* gives it its former drops back.
+
+Some tables are for only some of a mob, as the wool of a white sheep. Equipment, experience, and what a mod drops by its code are not in these tables,
+so they are not shown and stay as they are.
 
 ## The script
 

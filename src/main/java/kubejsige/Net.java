@@ -92,10 +92,17 @@ public final class Net {
         }
     }
 
-    /** The data models in the game. The client has them too, but not as they are written. */
-    public record ModelList(List<RecipeJson> models) implements CustomPacketPayload {
+    /** @param items what drops, see {@link Drops#items} */
+    public record Drop(ResourceLocation id, List<String> items) {
+        static final StreamCodec<RegistryFriendlyByteBuf, Drop> CODEC = StreamCodec.composite(ResourceLocation.STREAM_CODEC, Drop::id,
+                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), Drop::items, Drop::new);
+    }
+
+    /** The data models in the game, which the client has too, but not as they are written, and what mobs drop, which it has not. */
+    public record ModelList(List<RecipeJson> models, List<Drop> drops) implements CustomPacketPayload {
         static final Type<ModelList> TYPE = Net.type("models");
-        static final StreamCodec<RegistryFriendlyByteBuf, ModelList> CODEC = StreamCodec.composite(RecipeJson.CODEC.apply(ByteBufCodecs.list()), ModelList::models, ModelList::new);
+        static final StreamCodec<RegistryFriendlyByteBuf, ModelList> CODEC = StreamCodec.composite(RecipeJson.CODEC.apply(ByteBufCodecs.list()), ModelList::models,
+                Drop.CODEC.apply(ByteBufCodecs.list()), ModelList::drops, ModelList::new);
 
         @Override
         public Type<ModelList> type() {
@@ -129,7 +136,7 @@ public final class Net {
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("6");
+        PayloadRegistrar registrar = event.registrar("7");
         registrar.playToServer(Request.TYPE, Request.CODEC, ServerSide::handle);
         registrar.playToClient(Changes.TYPE, Changes.CODEC, (payload, context) -> EditorClient.changes(payload));
         registrar.playToClient(RecipeJson.TYPE, RecipeJson.CODEC, (payload, context) -> EditorClient.recipe(payload));

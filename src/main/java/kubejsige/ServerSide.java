@@ -64,8 +64,7 @@ public final class ServerSide {
             Script.Content script = Script.read();
             Map<ResourceLocation, Change> changes = script.changes();
             switch (request.action()) {
-                case LIST -> PacketDistributor.sendToPlayer(player, new Net.ModelList(
-                        Models.all(server).entrySet().stream().map(e -> new Net.RecipeJson(e.getKey(), e.getValue().toString())).toList()));
+                case LIST -> files(player, changes);
                 case GET -> {
                     PacketDistributor.sendToPlayer(player, new Net.RecipeJson(request.id(), json(server, changes, request.id()).toString()));
                     return;
@@ -74,6 +73,8 @@ public final class ServerSide {
                     JsonObject json = JsonParser.parseString(request.json()).getAsJsonObject();
                     if (Models.is(request.id())) {
                         Models.check(server, changes, request.id(), json);
+                    } else if (Drops.is(request.id())) {
+                        Drops.check(server, json);
                     } else {
                         parse(server.registryAccess(), json);
                     }
@@ -114,6 +115,9 @@ public final class ServerSide {
                     server.getCommands().performPrefixedCommand(player.createCommandSourceStack(), "reload");
                     return; // the client asks again when the recipes come
                 }
+            }
+            if (Drops.is(request.id())) {
+                files(player, changes);
             }
             PacketDistributor.sendToPlayer(player, new Net.Changes(rows(server, changes), List.copyOf(script.hidden()), tags(script), pending,
                     request.action() == Net.Action.SAVE));
@@ -164,10 +168,26 @@ public final class ServerSide {
         missed = true;
     }
 
+    /** Tells the client what it cannot know: the data models, and what mobs drop, as the script has it now. */
+    private static void files(ServerPlayer player, Map<ResourceLocation, Change> changes) throws IOException {
+        List<Net.Drop> drops = new ArrayList<>();
+        for (ResourceLocation id : Drops.all(player.server)) {
+            List<String> items = List.of();
+            try {
+                items = Drops.items(json(player.server, changes, id));
+            } catch (RuntimeException e) { // a broken file of some mod
+                KubeJsIge.LOGGER.debug("{} cannot be read: {}", id, e.getMessage());
+            }
+            drops.add(new Net.Drop(id, items));
+        }
+        PacketDistributor.sendToPlayer(player, new Net.ModelList(
+                Models.all(player.server).entrySet().stream().map(e -> new Net.RecipeJson(e.getKey(), e.getValue().toString())).toList(), drops));
+    }
+
     /** Whether there is such a recipe without the script. */
     private static boolean replaces(MinecraftServer server, Map<ResourceLocation, Change> changes, ResourceLocation id) throws IOException {
         Change old = changes.get(id);
-        return old != null ? old.replaces() : Models.is(id) ? Models.file(server, id).isPresent() : file(server, id).isPresent() || server.getRecipeManager().byKey(id).isPresent();
+        return old != null ? old.replaces() : Script.isFile(id) ? Models.file(server, id).isPresent() : file(server, id).isPresent() || server.getRecipeManager().byKey(id).isPresent();
     }
 
     private static Optional<Resource> file(MinecraftServer server, ResourceLocation id) {
@@ -182,6 +202,9 @@ public final class ServerSide {
         }
         if (Models.is(id)) {
             return Models.file(server, id).orElseThrow(() -> new IOException("There is no data model " + id));
+        }
+        if (Drops.is(id)) {
+            return Drops.file(server, id);
         }
         var live = server.getRecipeManager().byKey(id);
         if (live.isPresent()) {
@@ -214,7 +237,7 @@ public final class ServerSide {
             try {
                 JsonObject json = json(server, changes, id);
                 type = GsonHelper.getAsString(json, "type");
-                icon = Models.is(id) ? Models.icon(id, json, server.registryAccess()) : icon(parse(server.registryAccess(), json), server.registryAccess());
+                icon = Drops.is(id) ? Drops.icon(id) : Models.is(id) ? Models.icon(id, json, server.registryAccess()) : icon(parse(server.registryAccess(), json), server.registryAccess());
             } catch (IOException | RuntimeException e) {
                 KubeJsIge.LOGGER.debug("Changed recipe {} cannot be shown: {}", id, e.getMessage());
             }
@@ -227,12 +250,12 @@ public final class ServerSide {
     /** Whether the game has something else than the script says: KubeJS refused it, or a mod adds the recipe after KubeJS. */
     private static boolean isClash(MinecraftServer server, ResourceLocation id, Change change) {
         var live = server.getRecipeManager().byKey(id);
-        boolean there = Models.is(id) ? Models.isLoaded(id) : live.isPresent();
+        boolean there = Drops.is(id) ? Drops.isLoaded(server, id) : Models.is(id) ? Models.isLoaded(id) : live.isPresent();
         if (change.json() == null || !there) {
             return there == (change.json() == null);
         }
         try {
-            if (Models.is(id)) {
+            if (Script.isFile(id)) {
                 return !Models.file(server, id).equals(Optional.of(change.json()));
             }
             var registries = server.registryAccess();

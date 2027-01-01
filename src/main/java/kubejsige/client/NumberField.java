@@ -15,7 +15,7 @@ final class NumberField extends Input {
     }
 
     @Nullable private final Lead lead;
-    private final BigDecimal step;
+    private BigDecimal step;
     private final BigDecimal min;
 
     /** @param set gets null when the field is empty */
@@ -36,6 +36,11 @@ final class NumberField extends Input {
     @Nullable
     private static BigDecimal number(String text) {
         return text.matches(".*\\d.*") ? new BigDecimal(text) : null;
+    }
+
+    NumberField step(BigDecimal step) {
+        this.step = step;
+        return this;
     }
 
     private void step(int steps) {

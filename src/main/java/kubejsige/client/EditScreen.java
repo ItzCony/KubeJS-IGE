@@ -30,6 +30,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
+import kubejsige.Drops;
 import kubejsige.Models;
 import kubejsige.Net;
 import kubejsige.client.ChoiceModal.Choice;
@@ -118,7 +119,7 @@ final class EditScreen extends EditorScreen {
         boolean narrow = w < 300;
         UiButton save = new UiButton(Style.MAIN, Icon.CHECK, Component.translatable("kubejsige.save"), !narrow, this::save);
         this.addRenderableWidget(save.at(right - save.getWidth(), this.top + 7));
-        Component fields = Component.translatable("kubejsige.fields");
+        Component fields = Component.translatable(this.isDrop() ? "kubejsige.drops" : "kubejsige.fields");
         AbstractWidget view = narrow ? new UiButton(Style.PLAIN, null, this.raw ? fields : Component.literal("JSON"), true, this::toggle)
                 : new Segments(List.of(fields, Component.literal("JSON")), this.raw ? 1 : 0, chosen -> this.toggle());
         this.titleEnd = right - save.getWidth() - 6 - view.getWidth();
@@ -216,6 +217,10 @@ final class EditScreen extends EditorScreen {
         String text = this.newId.trim();
         ResourceLocation id = ResourceLocation.tryParse(text.contains(":") ? text : "kubejs:" + text);
         return id == null ? null : Models.name(this.type(), id);
+    }
+
+    private boolean isDrop() {
+        return this.id != null && Drops.is(this.id);
     }
 
     private boolean used(ResourceLocation id) {
@@ -369,11 +374,12 @@ final class EditScreen extends EditorScreen {
     @Override
     protected void drawPanel(GuiGraphics g, int mouseX, int mouseY) {
         int x = this.left + 48;
-        g.renderItem(Schema.icon(this.type()), x - 21, this.top + 8);
+        ItemStack mob = this.isDrop() ? Drops.icon(this.id) : null;
+        g.renderItem(mob != null ? mob : Schema.icon(this.type()), x - 21, this.top + 8);
         int room = this.titleEnd - x - 6;
         Component type = Schema.name(this.type());
-        Ui.text(g, this.id == null ? this.title : type, x, this.top + 7, room, Ui.TEXT);
-        Ui.text(g, this.id == null ? type : this.title, x, this.top + 17, room, Ui.MUTED);
+        Ui.text(g, mob != null ? mob.getHoverName() : this.id == null ? this.title : type, x, this.top + 7, room, Ui.TEXT);
+        Ui.text(g, mob != null || this.id == null ? type : this.title, x, this.top + 17, room, Ui.MUTED);
     }
 
     @Override
@@ -442,7 +448,7 @@ final class EditScreen extends EditorScreen {
     }
 
     /** The name of a field, which explains itself under the mouse. */
-    private void label(String key, int x, int y, int room) {
+    void label(String key, int x, int y, int room) {
         Component name = fieldName(key);
         String help = "kubejsige.help." + key;
         this.word(name, x, y, room, Ui.MUTED, false);
@@ -497,6 +503,10 @@ final class EditScreen extends EditorScreen {
         if (this.raw) {
             this.json(y);
             this.scroll.content(0);
+            return;
+        }
+        if (this.isDrop()) {
+            this.scroll.content(new LootFields(this).draw(y) - GAP);
             return;
         }
         Schema schema = this.schema();

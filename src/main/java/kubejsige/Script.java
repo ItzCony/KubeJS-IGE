@@ -46,10 +46,11 @@ public final class Script {
     private static final String REMOVE_TAGS = "\n// Takes %ss out of tags, also those that are there through another tag\nServerEvents.generateData('last', event => {\n";
     private static final Pattern REMOVED_TAG = Pattern.compile("^  event\\.json\\('([^':]+):tags/(item|block)/([^']+)', \\{ values: \\[], remove: \\['(.+)'] }\\)$", Pattern.MULTILINE);
     private static final String MODELS = "\n// Data models of Hostile Neural Networks\nServerEvents.generateData('last', event => {\n";
+    private static final String DROPS = "\n// What mobs drop\nServerEvents.generateData('last', event => {\n";
     private static final String MODEL_OFF = "{ 'neoforge:conditions': [{ type: 'neoforge:false' }] }";
-    /** The note behind a model tells that there is none without the script. */
+    /** The note behind a model or a loot table tells that there is none without the script. */
     private static final String MODEL_NEW = " // new";
-    private static final Pattern MODEL = Pattern.compile("^  event\\.json\\('([^':]+:data_models/[^']+)', (?:\\{ '[^\n]*|(\\{$.*?^  }))\\)( // new)?$", Pattern.MULTILINE | Pattern.DOTALL);
+    private static final Pattern MODEL = Pattern.compile("^  event\\.json\\('([^':]+:(?:data_models|loot_table)/[^']+)', (?:\\{ '[^\n]*|(\\{$.*?^  }))\\)( // new)?$", Pattern.MULTILINE | Pattern.DOTALL);
     private static final Pattern STATEMENT = Pattern.compile(
             "^  event\\.(?:remove\\(\\{ id: '([^']+)' }\\)|custom\\((\\{.*?^  })\\)\\.id\\('([^']+)'\\))$", Pattern.MULTILINE | Pattern.DOTALL);
 
@@ -78,15 +79,21 @@ public final class Script {
         }
     }
 
+    /** Whether it is a file of a datapack that is written whole, and not a recipe. */
+    public static boolean isFile(ResourceLocation id) {
+        return Models.is(id) || Drops.is(id);
+    }
+
     static String text(Content content) {
         StringBuilder out = new StringBuilder(HEAD);
         StringBuilder models = new StringBuilder();
-        if (content.changes().entrySet().stream().anyMatch(e -> e.getValue().replaces() && !Models.is(e.getKey()))) {
+        StringBuilder drops = new StringBuilder();
+        if (content.changes().entrySet().stream().anyMatch(e -> e.getValue().replaces() && !isFile(e.getKey()))) {
             out.append(OTHERS);
         }
         content.changes().forEach((id, change) -> {
-            if (Models.is(id)) {
-                models.append("  event.json('").append(id).append("', ").append(change.json() == null ? MODEL_OFF : json(change)).append(")")
+            if (isFile(id)) {
+                (Drops.is(id) ? drops : models).append("  event.json('").append(id).append("', ").append(change.json() == null ? MODEL_OFF : json(change)).append(")")
                         .append(change.replaces() ? "" : MODEL_NEW).append("\n");
                 return;
             }
@@ -105,6 +112,9 @@ public final class Script {
         }
         if (!models.isEmpty()) {
             out.append(MODELS).append(models).append("})\n");
+        }
+        if (!drops.isEmpty()) {
+            out.append(DROPS).append(drops).append("})\n");
         }
         tags(out, "item", content.tags());
         tags(out, "block", content.blockTags());

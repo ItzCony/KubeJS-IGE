@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 import kubejsige.KubeJsIge;
-import kubejsige.Models;
+import kubejsige.Script;
 import kubejsige.Net;
 import kubejsige.Net.Action;
 import net.minecraft.client.KeyMapping;
@@ -73,6 +73,8 @@ public final class EditorClient {
     static Map<ResourceLocation, Net.Row> changes = new LinkedHashMap<>();
     /** The data models of Hostile Neural Networks in the game. */
     static Map<ResourceLocation, JsonObject> models = Map.of();
+    /** What mobs drop, see {@link kubejsige.Drops#items}. */
+    static Map<ResourceLocation, List<String>> drops = Map.of();
     /** The items JEI does not list. */
     static Set<ResourceLocation> hidden = Set.of();
     /** What the script does with the tags of items and of blocks, by the names of both. */
@@ -221,6 +223,8 @@ public final class EditorClient {
     /** They come before the changes, which show them. */
     public static void models(Net.ModelList payload) {
         models = new HashMap<>();
+        drops = new HashMap<>();
+        payload.drops().forEach(drop -> drops.put(drop.id(), drop.items()));
         payload.models().forEach(model -> models.put(model.id(), JsonParser.parseString(model.json()).getAsJsonObject()));
     }
 
@@ -273,7 +277,7 @@ public final class EditorClient {
     }
 
     private static void write(ListScreen list, ResourceLocation id, JsonObject json) {
-        Path file = EXPORTS.resolve(id.getNamespace()).resolve(Models.is(id) ? "" : "recipe").resolve(id.getPath() + ".json").normalize();
+        Path file = EXPORTS.resolve(id.getNamespace()).resolve(Script.isFile(id) ? "" : "recipe").resolve(id.getPath() + ".json").normalize();
         if (file.startsWith(EXPORTS)) { // a name may have .. in it, and it comes from the server
             write(list, file, json);
         } else {

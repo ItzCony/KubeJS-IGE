@@ -40,15 +40,16 @@ public final class Models {
     private static final String FOLDER = "data_models/";
     private static final ResourceLocation ITEM = ResourceLocation.fromNamespaceAndPath(MOD, "data_model");
     public static final String MOBS = MOD + ":entity_data_model";
+    /** What is a file of a model. Those of blocks are left out of the editor, only what older versions wrote is still read. */
     private static final Set<String> TYPES = Set.of(MOBS, MOD + ":block_data_model");
     /** The pack in which KubeJS has the files of the script. */
     private static final String GENERATED = "KubeJS Virtual Resource Pack [Last, data]";
     /** What a file says when the script disables the model. */
     private static final JsonElement OFF = JsonParser.parseString("{\"neoforge:conditions\": [{\"type\": \"neoforge:false\"}]}");
 
-    /** The kinds of models, none without the mod. */
+    /** The kinds of models to edit, none without the mod. */
     public static Set<String> types() {
-        return ModList.get().isLoaded(MOD) ? TYPES : Set.of();
+        return ModList.get().isLoaded(MOD) ? Set.of(MOBS) : Set.of();
     }
 
     public static boolean is(ResourceLocation id) {
@@ -87,9 +88,9 @@ public final class Models {
         return loaded().contains(inMod(id));
     }
 
-    /** As the game reads it, or when the script disables it, as it was before. */
+    /** As the game reads it, or when the script disables it, as it was before. What the script made of it once is out of date when the script has changed since. */
     static Optional<JsonObject> file(MinecraftServer server, ResourceLocation id) throws IOException {
-        return file(server, id, "");
+        return file(server, id, ServerSide.pending ? GENERATED : "");
     }
 
     /** @param without the name of a pack that is left out */
@@ -102,7 +103,7 @@ public final class Models {
                 JsonObject json = GsonHelper.parse(reader);
                 if (!json.equals(OFF)) {
                     if (!json.has("type")) {
-                        json.addProperty("type", MOBS);
+                        json.addProperty("type", Drops.is(id) ? Drops.TYPE : MOBS);
                     }
                     return Optional.of(json);
                 }
@@ -115,7 +116,7 @@ public final class Models {
         Map<ResourceLocation, JsonObject> all = new HashMap<>();
         for (ResourceLocation model : loaded()) {
             ResourceLocation id = model.withPrefix(FOLDER);
-            file(server, id).ifPresent(json -> all.put(id, json));
+            file(server, id).filter(json -> !json.has("block")).ifPresent(json -> all.put(id, json));
         }
         return all;
     }

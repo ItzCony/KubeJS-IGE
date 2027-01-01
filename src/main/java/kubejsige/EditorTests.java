@@ -4,8 +4,11 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
-import java.util.Arrays;
+import com.mojang.serialization.JsonOps;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,12 +17,15 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.level.storage.loot.LootTable;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import kubejsige.Script.Change;
 import kubejsige.client.Grid;
+import kubejsige.client.Pool;
 import kubejsige.client.Shape;
 
 @GameTestHolder(KubeJsIge.MODID)
@@ -42,6 +48,9 @@ public final class EditorTests {
         changes.put(ResourceLocation.parse("hostilenetworks:data_models/pig"), new Change(true, null));
         changes.put(ResourceLocation.parse("hostilenetworks:data_models/thermal/blizz"), new Change(true, odd));
         changes.put(ResourceLocation.parse("kubejs:data_models/blaze"), new Change(false, odd));
+        changes.put(ResourceLocation.parse("minecraft:loot_table/entities/pig"), new Change(true, null));
+        changes.put(ResourceLocation.parse("minecraft:loot_table/entities/sheep/white"), new Change(true, odd));
+        changes.put(ResourceLocation.parse("minecraft:loot_table/entities/allay"), new Change(false, odd));
         helper.assertTrue(changes.size() > 300, "recipes: " + changes.size());
 
         Set<ResourceLocation> hidden = Set.of(ResourceLocation.parse("thaumcraft:alumentum"), ResourceLocation.parse("minecraft:stone"));
@@ -54,7 +63,7 @@ public final class EditorTests {
         helper.assertTrue(Script.parse(text).hidden().equals(hidden), "hidden items");
         helper.assertTrue(Script.parse(text).tags().equals(tags) && Script.parse(text).blockTags().equals(blockTags), "tags");
         Map<ResourceLocation, Change> read = Script.parse(text).changes();
-        changes.forEach((id, change) -> helper.assertTrue(!Models.is(id) || change.equals(read.get(id)), "data model " + id));
+        changes.forEach((id, change) -> helper.assertTrue(!Script.isFile(id) || change.equals(read.get(id)), "file " + id));
         helper.assertTrue(Script.text(Script.parse(text)).equals(text) && read.keySet().equals(changes.keySet()), "the script reads as it was written");
         read.forEach((id, change) -> {
             helper.assertTrue(change.replaces() == changes.get(id).replaces(), id + " replaces");
@@ -172,6 +181,68 @@ public final class EditorTests {
         List<Integer> found = Scripts.find(calls, kind, ResourceLocation.parse(id), ResourceLocation.parse(tag), adds,
                 other -> other.toString().equals("c:ingots") && id.endsWith("_ingot")).stream().map(Net.Place::line).toList();
         helper.assertTrue(found.equals(List.of(lines)), kind + " " + id + " in " + tag + " " + adds + ": " + found);
+    }
+
+    /** What the fields of a loot table show can be written back without a change of the table. */
+    @GameTest(template = "empty")
+    public static void dropsKeepWhatTheyAre(GameTestHelper helper) throws IOException {
+        helper.assertTrue(dropsThatChange(helper.getLevel().getServer()).isEmpty(), "changed: " + dropsThatChange(helper.getLevel().getServer()));
+        JsonObject pool = new JsonObject();
+        JsonObject entry = Pool.entry(JsonParser.parseString("{'item':'minecraft:stick'}").getAsJsonObject());
+        new Pool(pool).add(entry);
+        new Pool(pool).chance(new Pool.Chance(new BigDecimal("0.25"), new BigDecimal("0.05"), BigDecimal.ZERO));
+        Pool.looting(entry, BigDecimal.TWO);
+        Pool.count(entry, new Pool.Range(BigDecimal.ONE, BigDecimal.TEN));
+        new Pool(pool).player(true);
+        helper.assertTrue(pool.toString().contains("'unenchanted_chance':0.25,'enchanted_chance':{'type':'minecraft:linear','base':0.30,'per_level_above_first':0.05}".replace('\'', '"')), "chance " + pool);
+        helper.assertTrue(Pool.list(entry, "functions").size() == 2 && Pool.list(pool, "conditions").size() == 2 && new Pool(pool).extras(entry).isEmpty(), "fields " + pool);
+        new Pool(pool).chance(new Pool.Chance(BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO));
+        new Pool(pool).player(false);
+        Pool.looting(entry, BigDecimal.ZERO);
+        Pool.count(entry, Pool.Range.ONE);
+        helper.assertTrue(pool.equals(JsonParser.parseString("{'entries':[{'type':'minecraft:item','name':'minecraft:stick'}]}")), "the usual leaves nothing behind: " + pool);
+        helper.succeed();
+    }
+
+    /** @return the tables that are not the same after each field is set to what it shows */
+    public static List<String> dropsThatChange(MinecraftServer server) throws IOException {
+        List<String> changed = new ArrayList<>();
+        for (ResourceLocation id : Drops.all(server)) {
+            JsonObject before = Drops.file(server, id);
+            JsonObject after = before.deepCopy();
+            for (JsonObject json : Pool.list(after, "pools")) {
+                Pool pool = new Pool(json);
+                if (pool.rolls() != null) {
+                    pool.rolls(pool.rolls());
+                }
+                if (pool.chance() != null) {
+                    pool.chance(pool.chance());
+                }
+                if (!pool.player()) {
+                    pool.player(true);
+                    pool.player(false);
+                }
+                for (JsonObject entry : pool.entries().stream().filter(Pool::hasSlot).toList()) {
+                    if (Pool.count(entry) != null && !Pool.count(entry).isOne()) { // one is left out, which means the same
+                        Pool.count(entry, Pool.count(entry));
+                    }
+                    if (Pool.looting(entry) != null) {
+                        Pool.looting(entry, Pool.looting(entry));
+                    }
+                    JsonObject other = entry.deepCopy();
+                    Pool.item(other, Pool.item(entry));
+                    if (!Pool.item(other).equals(Pool.item(entry))) {
+                        changed.add(id + " item " + entry);
+                    }
+                }
+            }
+            var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+            var codec = LootTable.DIRECT_CODEC;
+            if (!codec.encodeStart(ops, codec.parse(ops, before).getOrThrow()).getOrThrow().equals(codec.encodeStart(ops, codec.parse(ops, after).getOrThrow()).getOrThrow())) {
+                changed.add(id + " " + after);
+            }
+        }
+        return changed;
     }
 
     private EditorTests() {}

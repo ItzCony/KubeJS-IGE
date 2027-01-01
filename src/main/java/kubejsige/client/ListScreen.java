@@ -12,7 +12,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
@@ -22,13 +24,16 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.item.crafting.CustomRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.ItemLike;
 import org.jetbrains.annotations.Nullable;
+import kubejsige.Drops;
 import kubejsige.Models;
 import kubejsige.Net.Action;
 import kubejsige.Net.State;
+import kubejsige.Script;
 import kubejsige.Net;
 import kubejsige.ServerSide;
 import kubejsige.client.ChoiceModal.Choice;
@@ -170,16 +175,20 @@ final class ListScreen extends EditorScreen {
             return;
         }
         String mod = Schema.modOf(type);
-        new ChoiceModal(Component.translatable("kubejsige.choose_type"), this.recipes.keySet().stream().filter(t -> this.canCreate(t) && (mod.isEmpty() || Schema.modOf(t).equals(mod)))
-                .map(t -> new Choice(Schema.name(t), mod.isEmpty() ? Component.literal(Schema.modName(Schema.modOf(t))) : null, (g, x, y) -> g.renderItem(Schema.icon(t), x, y), () -> false, () -> this.create(t))).toList(), false).open();
+        List<String> types = this.recipes.keySet().stream().filter(t -> this.canCreate(t) && (mod.isEmpty() || Schema.modOf(t).equals(mod))).toList();
+        if (types.size() == 1) {
+            this.create(types.getFirst());
+            return;
+        }
+        new ChoiceModal(Component.translatable("kubejsige.choose_type"), types.stream().map(t -> new Choice(Schema.name(t), mod.isEmpty() ? Component.literal(Schema.modName(Schema.modOf(t))) : null, (g, x, y) -> g.renderItem(Schema.icon(t), x, y), () -> false, () -> this.create(t))).toList(), false).open();
     }
 
     /** Recipes of a type the editor does not know start as a copy of another one. */
     private boolean canCreate(String type) {
         Schema schema = Schema.TYPES.get(type);
-        return schema != null ? !schema.fields().isEmpty() : Models.types().contains(type) || !type.contains("crafting_special_") && !type.equals(ServerSide.OTHER_SCRIPT) && this.recipes.getOrDefault(type, List.of()).stream().findFirst()
+        return !type.equals(Drops.TYPE) && (schema != null ? !schema.fields().isEmpty() : Models.types().contains(type) || !type.contains("crafting_special_") && !type.equals(ServerSide.OTHER_SCRIPT) && this.recipes.getOrDefault(type, List.of()).stream().findFirst()
                 // one that is disabled is not in the game, and can be copied as well
-                .filter(r -> !(this.minecraft.level.getRecipeManager().byKey(r.id()).map(h -> (Object) h.value()).orElse(null) instanceof CustomRecipe)).isPresent();
+                .filter(r -> !(this.minecraft.level.getRecipeManager().byKey(r.id()).map(h -> (Object) h.value()).orElse(null) instanceof CustomRecipe)).isPresent());
     }
 
     private void create(String type) {
@@ -188,7 +197,7 @@ final class ListScreen extends EditorScreen {
         } else if (Grid.AVARITIA.containsKey(type)) {
             this.minecraft.setScreen(new EditScreen(null, Grid.fresh(type)));
         } else if (Models.types().contains(type)) {
-            Mobs.choose(!type.equals(Models.MOBS), null, null, of -> this.minecraft.setScreen(new EditScreen(null, Mobs.fresh(type, of))));
+            Mobs.choose(null, null, mob -> this.minecraft.setScreen(new EditScreen(null, Mobs.fresh(mob))));
         } else {
             EditorClient.edit(this.recipes.get(type).getFirst().id(), true);
         }
@@ -202,9 +211,11 @@ final class ListScreen extends EditorScreen {
         List<Deed> deeds = new ArrayList<>();
         if (!isItem(recipe) && !isBlock(recipe)) {
             State state = recipe.state();
-            deeds.add(new Deed(state == null ? Icon.OFF : state == State.ADDED ? Icon.TRASH : Icon.UNDO,
-                    state == null ? "disable" : state == State.ADDED ? "delete" : "restore", () -> this.change(recipe)));
-            deeds.add(new Deed(Icon.COPY, "copy", () -> EditorClient.edit(recipe.id(), true)));
+            deeds.add(new Deed(state == null ? Icon.OFF : state == State.ADDED && !Drops.is(recipe.id()) ? Icon.TRASH : Icon.UNDO,
+                    Drops.is(recipe.id()) ? state == null ? "disable_drop" : "restore_drop" : state == null ? "disable" : state == State.ADDED ? "delete" : "restore", () -> this.change(recipe)));
+            if (!Drops.is(recipe.id())) { // each mob has its own
+                deeds.add(new Deed(Icon.COPY, "copy", () -> EditorClient.edit(recipe.id(), true)));
+            }
             deeds.add(new Deed(Icon.EXPORT, "export", () -> EditorClient.export(recipe.id())));
         }
         if (isItem(recipe) || hasItem(recipe)) {
@@ -243,9 +254,9 @@ final class ListScreen extends EditorScreen {
         return card.type().equals(HIDDEN) || card.type().equals(TAGS);
     }
 
-    /** All data models share one item, so nothing is done with it from the card of one. */
+    /** All data models share one item, and mobs show their egg, so nothing is done with it from the card of one. */
     private static boolean hasItem(Shown recipe) {
-        return !recipe.icon().isEmpty() && !Models.is(recipe.id());
+        return !recipe.icon().isEmpty() && !Script.isFile(recipe.id());
     }
 
     private static void tagsOf(Shown card) {
@@ -268,7 +279,7 @@ final class ListScreen extends EditorScreen {
     void find(ItemStack item) {
         List<Shown> all = this.recipes.values().stream().flatMap(List::stream).filter(r -> this.makes(r, item)).toList();
         // trims of armor and the like make the item changed: they count only for an item changed in the same way
-        List<Shown> same = all.stream().filter(r -> !r.icon().is(item.getItem()) || r.icon().isComponentsPatchEmpty()
+        List<Shown> same = all.stream().filter(r -> Drops.is(r.id()) || !r.icon().is(item.getItem()) || r.icon().isComponentsPatchEmpty()
                 || ItemStack.isSameItemSameComponents(r.icon(), item)).toList();
         List<Shown> found = same.isEmpty() ? all : same;
         if (found.isEmpty()) {
@@ -293,6 +304,8 @@ final class ListScreen extends EditorScreen {
         if (Models.is(recipe.id())) {
             JsonObject json = EditorClient.models.get(recipe.id());
             return Models.isOf(recipe.icon(), item) || json != null && Shape.makes(json, item.getItem());
+        } else if (Drops.is(recipe.id())) { // the egg opens what the mob drops
+            return recipe.icon().is(item.getItem()) && item.getItem() instanceof SpawnEggItem;
         }
         // shortcut: of a recipe that tells only its first product the others are not found, read all recipes when it matters
         var holder = this.minecraft.level.getRecipeManager().byKey(recipe.id());
@@ -313,12 +326,15 @@ final class ListScreen extends EditorScreen {
 
     /** Takes back what is in the script, or else disables the recipe. */
     private void change(Shown recipe) {
-        if (recipe.state() == null) {
+        boolean drops = Drops.is(recipe.id());
+        if (drops && recipe.state() == null && EditorClient.drops.getOrDefault(recipe.id(), List.of()).isEmpty()) {
+            this.done(Component.translatable("kubejsige.drops_nothing"));
+        } else if (recipe.state() == null) {
             EditorClient.send(Action.DISABLE, recipe.id(), "");
             boolean hides = Backdrop.HIDE_WITH_RECIPE.get();
             if (hides && this.makesItem(recipe.id())) {
                 EditorClient.send(Action.HIDE, item(recipe), "");
-            } else if (hides) { // about a quarter of the recipes of a large pack, as those that make a fluid
+            } else if (hides && !Drops.is(recipe.id())) { // about a quarter of the recipes of a large pack, as those that make a fluid
                 this.done(Component.translatable("kubejsige.not_hidden_note"));
                 return;
             }
@@ -332,9 +348,9 @@ final class ListScreen extends EditorScreen {
             }
         } else { // what was made is lost
             boolean added = recipe.state() == State.ADDED;
-            new ConfirmModal(Component.translatable(added ? "kubejsige.delete_ask" : "kubejsige.restore_ask"),
-                    Component.translatable(added ? "kubejsige.delete_text" : "kubejsige.restore_text", recipe.id().toString()),
-                    Component.translatable(added ? "kubejsige.delete" : "kubejsige.restore"), () -> EditorClient.send(Action.RESTORE, recipe.id(), "")).open();
+            new ConfirmModal(Component.translatable(drops ? "kubejsige.restore_drop_ask" : added ? "kubejsige.delete_ask" : "kubejsige.restore_ask"),
+                    Component.translatable(drops ? "kubejsige.restore_drop_text" : added ? "kubejsige.delete_text" : "kubejsige.restore_text", drops ? recipe.icon().getHoverName() : recipe.id().toString()),
+                    Component.translatable(added && !drops ? "kubejsige.delete" : "kubejsige.restore"), () -> EditorClient.send(Action.RESTORE, recipe.id(), "")).open();
         }
     }
 
@@ -361,6 +377,7 @@ final class ListScreen extends EditorScreen {
             String type = json.get("type").getAsString();
             found.computeIfAbsent(type, t -> new TreeMap<>()).put(id, new Shown(id, type, Models.icon(id, json, this.minecraft.level.registryAccess()), null));
         });
+        EditorClient.drops.keySet().forEach(id -> found.computeIfAbsent(Drops.TYPE, t -> new TreeMap<>()).put(id, new Shown(id, Drops.TYPE, Drops.icon(id), null)));
         for (Net.Row row : EditorClient.changes.values()) {
             found.values().forEach(rows -> rows.remove(row.id())); // the type can have changed too
             found.computeIfAbsent(row.type(), t -> new TreeMap<>()).put(row.id(), new Shown(row.id(), row.type(), row.icon(), row.state()));
@@ -384,13 +401,20 @@ final class ListScreen extends EditorScreen {
         this.cards.scroll.area(this.cards.getX(), this.cards.getY(), this.cards.getWidth(), this.cards.getHeight());
     }
 
+    /** The names of what the mob drops. */
+    private static String drops(ResourceLocation mob) {
+        List<String> items = EditorClient.drops.getOrDefault(mob, List.of());
+        return items.isEmpty() ? Component.translatable("kubejsige.no_drops").getString() : items.stream().map(name -> Optional.ofNullable(ResourceLocation.tryParse(name))
+                .flatMap(BuiltInRegistries.ITEM::getOptional).map(item -> item.getDescription().getString()).orElseGet(() -> Drops.name(name))).collect(Collectors.joining(", "));
+    }
+
     /** All the words; one with @ is the start of a mod. */
     private static boolean fits(Shown recipe) {
         String text = filter.toLowerCase(Locale.ROOT).trim();
         if (text.isEmpty()) {
             return true;
         }
-        String all = (recipe.id() + " " + recipe.icon().getHoverName().getString()).toLowerCase(Locale.ROOT);
+        String all = (recipe.id() + " " + recipe.icon().getHoverName().getString() + " " + (Drops.is(recipe.id()) ? drops(recipe.id()) : "")).toLowerCase(Locale.ROOT);
         for (String word : text.split("\\s+")) {
             if (word.startsWith("@") ? !recipe.id().getNamespace().startsWith(word.substring(1)) && !recipe.type().startsWith(word.substring(1)) : !all.contains(word)) {
                 return false;
@@ -407,8 +431,10 @@ final class ListScreen extends EditorScreen {
 
     private void fill() {
         List<Shown> fit = this.recipes.values().stream().flatMap(List::stream).filter(ListScreen::fits).toList();
-        List<Shown> seen = Backdrop.SKIP_DISABLED.get() ? fit.stream().filter(r -> r.state() != State.DISABLED).toList() : fit;
-        this.total = this.recipes.values().stream().mapToInt(List::size).sum();
+        Map<Boolean, List<Shown>> all = fit.stream().filter(r -> !Backdrop.SKIP_DISABLED.get() || r.state() != State.DISABLED).collect(Collectors.partitioningBy(r -> Drops.is(r.id())));
+        List<Shown> seen = all.get(false);
+        List<Shown> mobs = all.get(true);
+        this.total = this.recipes.values().stream().mapToInt(List::size).sum() - this.recipes.getOrDefault(Drops.TYPE, List.of()).size();
         this.rows.clear();
         this.rows.add(new Row(ALL, Component.translatable("kubejsige.all_recipes"), Ui.stack("minecraft:knowledge_book"), seen.size()));
         this.rows.add(new Row(CHANGED, Component.translatable("kubejsige.changed"), Ui.stack("minecraft:writable_book"), (int) fit.stream().filter(r -> r.state() != null).count()));
@@ -417,9 +443,10 @@ final class ListScreen extends EditorScreen {
                 items(EditorClient.tags(true).keySet(), BLOCK_TAGS, BuiltInRegistries.BLOCK).stream()).toList();
         this.rows.add(new Row(HIDDEN, Component.translatable("kubejsige.hidden"), Ui.stack("minecraft:ender_eye"), hidden.size()));
         this.rows.add(new Row(TAGS, Component.translatable("kubejsige.changed_tags"), Ui.stack("minecraft:name_tag"), tagged.size()));
+        this.rows.add(new Row(Drops.TYPE, Schema.name(Drops.TYPE), Ui.stack("minecraft:bone"), mobs.size()));
         boolean models = Models.types().stream().anyMatch(t -> type.equals(t) || type.equals(Schema.modOf(t) + ":"));
         this.create.setMessage(Component.translatable(models ? "kubejsige.create_model" : "kubejsige.create"));
-        this.create.visible = !type.equals(HIDDEN) && !type.equals(TAGS);
+        this.create.visible = !type.equals(HIDDEN) && !type.equals(TAGS) && !type.equals(Drops.TYPE);
         this.tag.visible = type.equals(TAGS);
         this.blockTag.visible = this.tag.visible;
         this.hide.visible = type.equals(HIDDEN);
@@ -431,6 +458,9 @@ final class ListScreen extends EditorScreen {
         String open = Schema.modOf(type);
         String last = "";
         for (String name : this.recipes.keySet()) { // only the types of the chosen mod are shown
+            if (name.equals(Drops.TYPE)) {
+                continue;
+            }
             String mod = Schema.modOf(name);
             if (!mod.equals(last) && (counts.containsKey(mod + ":") || mod.equals(open) || filter.isBlank())) {
                 this.rows.add(new Row(mod + ":", Component.literal(Schema.modName(mod)), ItemStack.EMPTY, counts.getOrDefault(mod + ":", 0)));
@@ -440,7 +470,7 @@ final class ListScreen extends EditorScreen {
                 this.rows.add(new Row(name, Schema.name(name), Schema.icon(name), counts.getOrDefault(name, 0)));
             }
         }
-        this.shown = type.equals(HIDDEN) ? hidden : type.equals(TAGS) ? tagged : (type.equals(CHANGED) ? fit : seen).stream().filter(r -> type.equals(ALL) || (type.equals(CHANGED) ? r.state() != null : type.endsWith(":") ? r.type().startsWith(type) : r.type().equals(type)))
+        this.shown = type.equals(HIDDEN) ? hidden : type.equals(TAGS) ? tagged : (type.equals(CHANGED) ? fit : type.equals(Drops.TYPE) ? mobs : seen).stream().filter(r -> type.equals(ALL) || (type.equals(CHANGED) ? r.state() != null : type.endsWith(":") ? r.type().startsWith(type) : r.type().equals(type)))
                 .sorted(Comparator.comparing((Shown r) -> r.state() == null)).toList();
     }
 
@@ -454,7 +484,7 @@ final class ListScreen extends EditorScreen {
     @Override
     protected void drawPanel(GuiGraphics g, int mouseX, int mouseY) {
         g.renderItem(Ui.stack("minecraft:knowledge_book"), this.left + 10, this.top + 7);
-        int room = Stream.of(this.create, this.hide, this.tag).filter(b -> b.visible).mapToInt(UiButton::getX).min().orElse(0) - this.left - 38;
+        int room = Stream.of(this.create, this.hide, this.tag).filter(b -> b.visible).mapToInt(UiButton::getX).min().orElse(this.left + this.panelWidth - 96) - this.left - 38;
         Ui.text(g, this.title, this.left + 32, this.top + 7, room, Ui.TEXT);
         Ui.text(g, Component.translatable("kubejsige.counts", this.total, EditorClient.changes.size()), this.left + 32, this.top + 17, room, Ui.MUTED);
         if (this.apply.visible) {
@@ -515,7 +545,7 @@ final class ListScreen extends EditorScreen {
                     if (on) {
                         Ui.round(g, this.getX(), y + 4, 2, ROW - 9, 1, Ui.ACCENT);
                     }
-                    int indent = row.type().indexOf(':') > 0 && !isMod(row) ? 27 : 23;
+                    int indent = row.type().indexOf(':') > 0 && !isMod(row) && !row.type().equals(Drops.TYPE) ? 27 : 23;
                     if (isMod(row)) {
                         Ui.icon(g, open ? Icon.DOWN : Icon.ARROW, this.getX() + 8, y + 4, 9, open ? Ui.ACCENT : Ui.tone(0xFF7A7193));
                     } else {
@@ -654,7 +684,7 @@ final class ListScreen extends EditorScreen {
             }
             int room = right - x - 32;
             Ui.text(g, name, x + 29, y + 5, room, state == State.DISABLED ? Ui.MUTED : Ui.TEXT);
-            Ui.text(g, Component.literal(recipe.id().toString()), x + 29, y + 15, room, Ui.tone(0xFF7F769A));
+            Ui.text(g, Component.literal(Drops.is(recipe.id()) ? drops(recipe.id()) : recipe.id().toString()), x + 29, y + 15, room, Ui.tone(0xFF7F769A));
             boolean cut = Math.max(ListScreen.this.font.width(name), ListScreen.this.font.width(recipe.id().toString())) > width - 36; // the buttons stay in sight
             if (on && cut && button < 0 && this.isHovered()) {
                 Ui.tooltip(name, Component.literal(recipe.id().toString()).withStyle(ChatFormatting.GRAY));

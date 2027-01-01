@@ -37,8 +37,8 @@ import org.jetbrains.annotations.Nullable;
  */
 final class Loose {
     /** A small field with its name above. */
-    private static final int ROW = 33;
-    private static final int NAME = 11;
+    static final int ROW = 33;
+    static final int NAME = 11;
     /** The fields of a display that have sliders. */
     private static final Set<String> FIGURE = Set.of("scale", "x_offset", "y_offset", "z_offset");
     /** Fields that are only in the JSON. The conditions say which mod has to be there. */
@@ -57,7 +57,7 @@ final class Loose {
     }
 
     /** Where the next small field goes: beside the last one, or below when the row is full. */
-    private static final class Flow {
+    static final class Flow {
         final int left;
         final int right;
         int x;
@@ -290,7 +290,7 @@ final class Loose {
     }
 
     private void chooseMob(Consumer<JsonElement> then) {
-        Mobs.choose(false, this.screen.id, this.screen.recipe, mob -> then.accept(new JsonPrimitive(mob)));
+        Mobs.choose(this.screen.id, this.screen.recipe, mob -> then.accept(new JsonPrimitive(mob)));
     }
 
     /** A sample of the color, how it is written and its three parts, which are below when there is no room beside. */
@@ -504,7 +504,7 @@ final class Loose {
     }
 
     /** A button as small as the name it stands by. */
-    private static final class Mini extends UiButton {
+    static final class Mini extends UiButton {
         static final int SIZE = 10;
         private final Icon icon;
 

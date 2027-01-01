@@ -39,6 +39,10 @@ makes of each mob, disable a model, or start a new one: choose a mob that has no
 
 ![A new data model of a mob with its loot and the color of its name](docs/images/model.png)
 
+What mobs drop has a section of its own: items, how many of them, the chance, what Looting adds, and whether a player has to kill the mob.
+
+![What a blaze drops, with a second drop that is one of two items](docs/images/drops.png)
+
 | Ender IO: alloy smelting | Thaumcraft: arcane workbench |
 |:---:|:---:|
 | ![Alloy smelting with inputs, counts, energy and experience](docs/images/alloy.png) | ![An arcane recipe with crystals and research](docs/images/arcane.png) |
@@ -140,7 +144,8 @@ ServerEvents.recipes(event => {
   exception is the athanor of Neo Vitae, whose recipes without a chance output KubeJS refuses.
 - Recipes that a mod adds after KubeJS, as the singularities of Avaritia, stay as they are. The editor says so after Apply.
 - Recipes that are only code, as the dyeing of armor, can be disabled but not edited.
-- Of what mods keep outside of recipes, only the data models of Hostile Neural Networks can be edited.
+- Of what is kept outside of recipes, only the drops of mobs and the data models of Hostile Neural Networks can be edited.
+- What a mod drops by its code and not by the loot table of the mob, such as the star of the wither, is not shown and stays.
 
 ## Building
 
